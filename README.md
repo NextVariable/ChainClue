@@ -1,6 +1,6 @@
 # ChainInquest
 
-**Agent-Native On-chain Investigation Skill & Domain Harness**
+**在 Codex 里只读核对链上活动、交易证据和数据覆盖范围。**
 
 [English](README.en.md) · [完整使用说明](docs/usage.md) · [Codex 宿主验收](docs/codex-acceptance.md)
 
@@ -45,7 +45,7 @@ cd chaininquest-workspace
 - [本地 Web 演示](docs/v4-beta.md#run-locally)可在回环地址试用，独立于 Codex 安装。
 - [封闭测试部署模板](deploy/README.md)保留供维护者参考。
 
-当前交付范围为 Codex 原生 Skill 与调查 Harness。MCP Server、普通 ChatGPT 对话接入和公网部署均不属于本次交付。
+只问已有报告的字段含义时，直接解释原始范围和缺口。需要多次调查时，可使用随附的本地工具保存和恢复进度。MCP Server、普通 ChatGPT 对话接入和公网部署均不属于本次交付。
 
 ## 维护
 

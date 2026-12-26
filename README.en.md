@@ -1,6 +1,6 @@
 # ChainInquest
 
-**Agent-Native On-chain Investigation Skill & Domain Harness**
+**A read-only Codex Skill for checking on-chain activity, transaction evidence and coverage.**
 
 [中文](README.md) · [Usage guide](docs/usage.md) · [Codex host acceptance](docs/codex-acceptance.md)
 
@@ -46,7 +46,7 @@ Three live Codex host cases passed, establishing **`CODEX_NATIVE_READY`**. The h
 - The [local Web demo](docs/v4-beta.md#run-locally) runs on loopback and is independent of the Codex installation.
 - [Closed-beta deployment templates](deploy/README.md) are retained as a maintainer reference.
 
-The delivery covers the Codex-native Skill and investigation Harness. MCP servers, integration with standard ChatGPT conversations, and public deployment are outside the delivery scope.
+Explain existing reports directly. Use the bundled local tools to save and resume longer investigations. MCP servers, integration with standard ChatGPT conversations, and public deployment are outside the delivery scope.
 
 ## Maintenance
 

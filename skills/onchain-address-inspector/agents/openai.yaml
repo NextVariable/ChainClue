@@ -1,3 +1,3 @@
 interface:
   display_name: "ChainInquest"
-  short_description: "地址活动与证据核查 / Address activity evidence; Monad Testnet"
+  short_description: "只读核对链上活动和证据 · Monad 测试网地址及多链项目调查"
