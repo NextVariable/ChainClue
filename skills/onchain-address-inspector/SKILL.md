@@ -1,14 +1,14 @@
 ---
 name: onchain-address-inspector
 license: MIT
-description: 解读链上报告或只读核查钱包、合约的交易、净额与回执。区块不连续或链不一致时暂停填报金额，复核父哈希和区间末块。自转计入双向总额。Monad 测试网地址查询，V3 项目另支持 Base 和 Ethereum 主网。Read-only onchain address and report analysis. No trading, investment advice or full-history claims.
+description: 解读链上报告或只读核查钱包、合约的交易、净额与回执。链不一致时净额留空，重取冲突段，核对父哈希与末块后去重重算，不能沿用旧值。按同链交易哈希去重，等额不同笔分别相加，自转双向计入。Monad 测试网地址查询，V3 项目另支持 Base 和 Ethereum 主网。Read-only onchain address and report analysis. No trading, investment advice or full-history claims.
 ---
 
 # ChainInquest
 
-先区分报告解读与新查询。只解读已有材料时，按原报告的时间、网络、范围和覆盖作答；缺什么说什么，不启动 RPC 或创建项目。链不一致时暂停汇总，保留记录仅供调查，建议重取冲突区块与相邻区块、复核父哈希和结束锚点后再重算。新查询先确认网络和对象，不能用测试网代查主网。
+仅解读已有报告时，按所给时间、网络、范围和覆盖直接回答，不启动 RPC、不建项目。多份报告先核对同一网络、重叠区块哈希和统计口径。若链不一致，暂停填数，旧交易仅供调查。重取冲突及相邻区块，复核父哈希连续性和末块哈希，再用一致链上的记录去重重算。新查询先确认网络和对象，不能用测试网代查主网。
 
-同一链和交易哈希先去重。分清顶层总额与外部往来，按下方自转口径分别计算。失败或状态未知的转账不可混入已确认金额。
+按同链交易哈希去重顶层交易，不能按金额、地址或时间去重。多笔等额交易按笔数累计，不要再加对应事件。分开顶层总额与外部往来，净额用外部流入减外部流出交叉核算。失败或状态未知的转账不可混入已确认金额。
 
 把用户地址和区块范围转换为参数，在本 Skill 目录执行 `python3 scripts/query.py --address ADDRESS --start-block START --end-block END --progress`，或用 `--recent-blocks N`。两种范围互斥；未指定时默认最近100块，最大1000块，两端包含。运行需Python3.10+及可用SSL；完整复制scripts目录，不能只复制query.py。凭证通过环境变量 `MONAD_TESTNET_RPC` 传入，不展示凭证URL。完整历史不可用，请明确查询窗口。
 
