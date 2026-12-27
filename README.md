@@ -64,7 +64,7 @@ python3 "$skill/v3.py" --show JOB_ID
 | 查项目或主网合约 | [项目调查](docs/v3.md) · Ethereum、Base 主网及 Monad 测试网 · [多链示例](examples/circle-multichain.json) |
 | 查 Monad 测试网单地址 | [地址查询与时间窗](docs/usage.md) · [本地项目聚合](skills/chainclue/references/project.md) |
 
-项目请求中的 `scope` 决定实际查询范围。`--objective` 只调整调查重点。若两个已部署的合约应当同时记录一笔交易或事件，但只有一方返回，报告会标为部分覆盖，并给出缺失方和证据示例。使用 `--resume JOB_ID` 在原范围内重查。已观察到的记录仅代表样本。
+项目请求中的 `scope` 决定实际查询范围。只有省略 `goal` 时，`--objective` 才会推断调查目标。若两个已部署的合约应当同时记录一笔交易或事件，但只有一方返回，报告会标为部分覆盖，并给出缺失方和证据示例。使用 `--resume JOB_ID` 在原范围内重查。已观察到的记录仅代表样本。
 
 覆盖取决于索引水位、RPC 和预算。退出码 2 时仍要读缺口。仅核查顶层交易及指定日志，不做内部调用追踪、身份归因、风险评级或投资判断。
 

@@ -55,7 +55,7 @@ python3 "$skill/v3.py" --input examples/compound-activity.json --brief
 python3 "$skill/v3.py" --show JOB_ID
 ```
 
-The request’s `scope` controls the range. An optional `--objective` can refine the focus only. If a transaction or event should appear in two deployed contracts’ reports and one omits it, coverage is partial. The gap identifies the missing side and links an example. Treat observed counts as samples and use `--resume JOB_ID` to retry within the original range.
+The request’s `scope` controls the range. An optional `--objective` can infer a missing goal. Explicit goals take precedence. If a transaction or event should appear in two deployed contracts’ reports and one omits it, coverage is partial. The gap identifies the missing side and links an example. Treat observed counts as samples and use `--resume JOB_ID` to retry within the original range.
 
 ## Choose a workflow
 

@@ -448,6 +448,14 @@ def investigate_project(manifest_path, *, chain_id=CHAIN_ID, require_verified_co
         )
     txs = merge(txs, lambda t: t["hash"], "raw_transaction", "transactions", gaps)
     events = merge(events, lambda e: (e["block"], e["log_index"]), "raw_log", "events", gaps)
+    # A disputed receipt also invalidates logs attributed to that transaction.
+    disputed = {
+        gap["identity"]
+        for gap in gaps
+        if gap.get("group") == "transactions" and gap["reason"] == "cross_report_conflict"
+    }
+    if disputed:
+        events = [e for e in events if e["transaction_hash"] not in disputed]
     txs.sort(key=lambda t: (t["block"], t["hash"]))
     events.sort(key=lambda e: (e["block"], e["log_index"]))
     evidence = {"transactions": txs, "events": events}

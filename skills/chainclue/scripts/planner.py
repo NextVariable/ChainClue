@@ -25,6 +25,13 @@ SCHEMA = {
 def deterministic(objective, default_goal):
     hits = set(re.findall(r"(?<![0-9])(7|30)\s*(?:days?\b|天|日)", objective, re.I))
     window = next(iter(hits)) + "d" if len(hits) == 1 else "keep"
+    # Mixed requests stay broad when no structured goal was provided.
+    if re.search(
+        r"不要|不用|无需|不查|别查|排除|忽略|\b(?:not|no|without|ignore|exclude|don['’]t)\b",
+        objective,
+        re.I,
+    ):
+        return {"goal": default_goal, "window": "keep"}
     if re.search(
         r"资金|流向|转账|\b(?:fund|funds|flow|flows|transfer|transfers)\b", objective, re.I
     ):

@@ -125,6 +125,17 @@ class ProjectTests(unittest.TestCase):
                 self.assertFalse(result["coverage"]["complete"])
                 self.assertEqual(result["report"]["deterministic_metrics"]["transactions"], 1)
 
+    def test_verifier_recomputes_initiator_counts_and_denominator(self):
+        verifier = Path(__file__).parents[1] / "scripts/verify_evidence.py"
+        for field in ("count", "denominator", "address"):
+            result = self.run_project()
+            result["report"]["deterministic_metrics"]["direct_initiators"][0][field] = 999
+            self.put("bad.json", result)
+            checked = subprocess.run(
+                [sys.executable, str(verifier), str(self.root / "bad.json")], capture_output=True
+            )
+            self.assertNotEqual(checked.returncode, 0)
+
     def test_receipt_conflict_excluded(self):
         chain = Ledger()
         chain.status = "0x0"

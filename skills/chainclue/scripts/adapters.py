@@ -7,6 +7,7 @@ import os
 import re
 import ssl
 import threading
+import time
 from collections import deque
 from contextlib import contextmanager
 from urllib.parse import urlencode
@@ -48,11 +49,11 @@ class RpcAdapter:
         return self.client.call(method, params)
 
     @contextmanager
-    def reserve_snapshot_budget(self):
+    def reserve_budget(self, cap=5.0, fraction=1 / 3):
         deadline = getattr(self.client, "deadline", None)
         if deadline is not None:
             available = self.client.remaining()
-            self.client.deadline -= min(5.0, available / 3)
+            self.client.deadline -= min(cap, available * fraction)
         try:
             yield
         finally:
@@ -151,6 +152,7 @@ class RpcAdapter:
                 b = min(end, a + self.log_span - 1)
                 chunks.append((a, b, index))
                 a = b + 1
+        retried_limit = False
         while chunks:
             a, b, i = chunks.popleft()
             if (a, b, i) in answered:
@@ -183,7 +185,15 @@ class RpcAdapter:
                 code = str(error) if re.fullmatch(r"RPC error code -?[0-9]+", str(error)) else None
                 label = code or error.category
                 self.log_failures[label] = self.log_failures.get(label, 0) + 1
-                if error.category in {"rpc_error", "invalid_response"} and a < b:
+                if (
+                    error.category == "rate_limited"
+                    and not retried_limit
+                    and getattr(self.client, "retries", None) == 0
+                    and self.client.deadline - time.monotonic() > 2
+                ):
+                    retried_limit = True
+                    chunks.appendleft((a, b, i))
+                elif error.category in {"rpc_error", "invalid_response"} and a < b:
                     mid = (a + b) // 2
                     chunks.extend([(a, mid, i), (mid + 1, b, i)])
                 else:
