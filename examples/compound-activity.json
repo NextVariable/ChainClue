@@ -1,0 +1,28 @@
+{
+  "goal": "activity",
+  "scope": {
+    "recent_blocks": 4
+  },
+  "budget_seconds": 60,
+  "manifest": {
+    "schema_version": "1",
+    "project": "Compound V2 · Timelock",
+    "deployments": [
+      {
+        "id": "ethereum",
+        "chain_id": 1,
+        "contracts": [
+          {
+            "address": "0x6d903f6003cca6255d85cca4d3b5e5146dc33925",
+            "attribution": {
+              "status": "confirmed",
+              "sources": [
+                "https://docs.compound.finance/v2/"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

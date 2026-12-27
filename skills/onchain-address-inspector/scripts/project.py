@@ -116,11 +116,21 @@ def report_inputs(result, address, chain_id=CHAIN_ID):
     if (
         result["schema_version"] != "2.0"
         or report["target"] != address
+        or type(source["chain_id"]) is not int
         or source["chain_id"] != chain_id
+        or result["coverage"] != report["coverage"]
+        or type(result["coverage"]["complete"]) is not bool
         or evidence["snapshot_checked"] is not True
         or not HASH.fullmatch(resolved["end_block_hash"])
     ):
         raise ValueError("Ineligible address report")
+    for group in ("transactions", "events", "receipts"):
+        complete = report["coverage"][group]["complete"]
+        if type(complete) is not bool or (result["coverage"]["complete"] and not complete):
+            raise ValueError("Contradictory coverage")
+    if result["coverage"]["complete"]:
+        if result.get("errors") or any(t["status"] == "unknown" for t in evidence["transactions"]):
+            raise ValueError("Unresolved records in complete report")
     first, last = resolved["start_block"], resolved["end_block"]
     if type(first) is not int or type(last) is not int or not 0 <= first <= last:
         raise ValueError("Invalid resolved bounds")
@@ -145,6 +155,8 @@ def collect(report, contract, bounds):
         if not isinstance(refs, list) or len(refs) != len(set(refs)):
             raise ValueError("Invalid calculation references")
         rows = evidence[group]
+        if report["coverage"][group]["complete"] and len(refs) != len(rows):
+            raise ValueError("Complete report omits evidence")
         refs = set(refs)
         output = []
         for i, row in enumerate(rows):
@@ -162,6 +174,8 @@ def collect(report, contract, bounds):
                 raise ValueError("Evidence outside block bounds")
             if bounds[2] and not parse_time(bounds[2]) <= timestamp < parse_time(bounds[3]):
                 raise ValueError("Evidence outside time bounds")
+            if block == bounds[1] and row["block_hash"] != bounds[4]:
+                raise ValueError("Evidence contradicts ending block")
             if not deployed(contract, block, timestamp):
                 continue
             if group == "transactions":
@@ -280,6 +294,7 @@ def metrics(txs, events, included):
             key = "internal" if sender and recipient else "out" if sender else "in"
             assets[key] += int(tx["value_wei"])
     kinds = Counter(e["token"]["kind"] for e in events if e["token"])
+    denominator = sum(initiators.values())
     return {
         "transactions": len(txs),
         "status": {status: counts[status] for status in ("success", "failed", "unknown")},
@@ -287,7 +302,7 @@ def metrics(txs, events, included):
         "token_event_counts": {kind: kinds[kind] for kind in ("Transfer", "Approval")},
         "successful_native_value_wei": {k: str(assets[k]) for k in ("in", "out", "internal")},
         "direct_initiators": [
-            {"address": address, "count": count, "denominator": sum(initiators.values())}
+            {"address": address, "count": count, "denominator": denominator}
             for address, count in sorted(initiators.items(), key=lambda item: (-item[1], item[0]))
         ],
     }
@@ -300,6 +315,7 @@ def investigate_project(manifest_path, *, chain_id=CHAIN_ID, require_verified_co
     bounds, name = None, None
     included, perimeter = set(), {}
     loaded_bytes = 0
+    block_hashes = {}
     started = utc()
     provenance = {
         "chain_id": chain_id,
@@ -350,6 +366,16 @@ def investigate_project(manifest_path, *, chain_id=CHAIN_ID, require_verified_co
                         "contract_identity_unverified",
                     )
                 selected = collect(report, entry, current)
+                anchors = {current[1]: current[4]}
+                for rows in selected.values():
+                    for row in rows:
+                        height, block_hash = row["block"], row["block_hash"]
+                        if (
+                            anchors.setdefault(height, block_hash) != block_hash
+                            or block_hashes.get(height, block_hash) != block_hash
+                        ):
+                            raise QueryError("Conflicting block identity", "incomparable_report")
+                block_hashes.update(anchors)
                 complete = result["coverage"]["complete"] is True
                 summary.update(
                     {

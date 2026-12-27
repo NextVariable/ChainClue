@@ -1,14 +1,20 @@
 # 架构 / Architecture
 
-安装包负责只读核查 Monad 测试网地址在有限区块范围内的顶层交易，输出覆盖说明、指标和可核对的证据。
+Codex 负责理解目标。安装包按任务读取已有报告、离线核算或发起只读调查。项目入口按已确认合约逐链取证，保存完整报告，按需生成摘要。
 
-The installable package inspects top-level address activity within a bounded Monad Testnet block range and returns coverage, metrics, and traceable evidence.
+| Entry point | Scope | Network access |
+| --- | --- | --- |
+| `v3.py --input` or `--resume` | Confirmed contracts on Ethereum, Base and Monad Testnet | Bounded queries |
+| `v3.py --show` | Stored investigation, optionally with `--brief` | Offline |
+| `query.py --address` | Monad Testnet scan or investigation | Bounded queries |
+| `query.py --project-file` | Same-snapshot Monad Testnet investigations | Offline |
+| `reconcile.py` | Contiguous 1.7 scan exports for one Monad Testnet address | Offline |
 
 `skills/onchain-address-inspector/` 是完整安装单元。`SKILL.md` 提供发现信息与核心工作流，`scripts/` 包含运行代码，`references/` 按需解释参数和统计口径，`agents/` 提供 Codex 界面元数据。测试、维护工具和使用文档位于安装包外；个人查询记录不随仓库分发。
 
 `skills/onchain-address-inspector/` is the complete installation unit. `SKILL.md` provides discovery metadata and the core workflow, `scripts/` contains runtime code, `references/` supplies on-demand parameter and metric definitions, and `agents/` supplies Codex interface metadata. Tests, maintenance tools, and usage documentation live outside the package. Personal query records are not distributed.
 
-运行代码分为四个模块。`query.py` 负责参数、进度、扫描、去重、一致性检查和覆盖结论；`rpc_client.py` 负责只读方法、JSON-RPC信封、共享限速、截止与重试；`rpc_transport.py` 负责TLS、HTTP工作线程、连接复用与响应体上限；`evidence.py` 负责数据校验、回执状态和整数指标计算，不访问网络。全部模块随安装包分发，运行不依赖第三方Python包。
+基础区块扫描涉及四个主要模块。`query.py` 负责参数、进度、扫描、去重、一致性检查和覆盖结论；`rpc_client.py` 负责只读方法、JSON-RPC信封、共享限速、截止与重试；`rpc_transport.py` 负责TLS、HTTP工作线程、连接复用与响应体上限；`evidence.py` 负责数据校验、回执状态和整数指标计算，不访问网络。全部模块随安装包分发，运行不依赖第三方Python包。
 
 Four modules implement the original block scan and shared runtime. `query.py` handles arguments, progress, scanning, deduplication, consistency, and coverage. `rpc_client.py` handles read-only methods, JSON-RPC envelopes, shared rate limits, deadlines, and retries. `rpc_transport.py` handles TLS, HTTP workers, connection reuse, and response limits. `evidence.py` validates data and calculates receipt outcomes and integer metrics without network access. All modules ship together. Default execution uses the standard library, with an optional ABI codec described below.
 

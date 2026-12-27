@@ -1,5 +1,37 @@
 # 项目级调查 / Project investigation
 
+## 在线项目请求 / Live request
+
+运行环境为 macOS 或 Linux。将请求与任务目录放在用户工作区，使用绝对路径。运行 `python3 scripts/v3.py --input REQUEST.json --store STORE --brief`。以下为 Ethereum 主网 Compound Timelock 的请求示例，来源见 [Compound 部署清单](https://docs.compound.finance/v2/)。实际调用前确认该地址属于用户要核查的范围。
+
+```json
+{
+  "goal": "activity",
+  "scope": {"recent_blocks": 4},
+  "budget_seconds": 60,
+  "manifest": {
+    "schema_version": "1",
+    "project": "Compound V2 · Timelock",
+    "deployments": [{
+      "id": "ethereum",
+      "chain_id": 1,
+      "contracts": [{
+        "address": "0x6d903f6003cca6255d85cca4d3b5e5146dc33925",
+        "attribution": {"status": "confirmed", "sources": ["https://docs.compound.finance/v2/"]}
+      }]
+    }]
+  }
+}
+```
+
+- `goal` 选 activity（直接发起与成功子集）、flows（成功顶层原生币）或 overview（两者）。可选 `--objective` 会解析意图，可能改写窗口，固定范围用显式请求。
+- 链 ID 为 1、8453、10143。最多 8 项，预算 15–240 秒。可选部署区块和时间，未知时按未知处理。即使有字节码，归属仍依赖人工确认。
+- `scope` 只能选一种。最近 1–32 块，单链指定 `start_block` 和 `end_block`（最多 32 块），`{"days": 7}` 或 30 天，或带时区的整秒 `from_time` 和 `to_time`（左闭右开，最多 30 天）。多链按统一时间比较，最近块按各链分别取样。
+- 历史索引优先使用已配置的本地快照。Ethereum 可用 Routescan，其他网络的长窗口交易候选可能需要 `ETHERSCAN_API_KEY`。无索引水位证明时不能宣称完整历史。
+- 以 `--show ID` 查看原结果，按需加 `--brief`。继续采集才用 `--resume ID`，带上原 `--store STORE`。简报的 coverage_complete 分别描述交易、事件和回执。查看原报告的 chains → 链 ID → report → evidence_index 对照原始行。不要把有缺口的样本当作总体。
+
+## 离线聚合 / Saved reports only
+
 先用现有的 `--address ... --investigate` 分别保存报告。使用同一组固定区块区间，或同一对带时区的固定绝对时间。各输入报告必须具有同一网络、解析后的区块和时间范围、结束区块哈希，以及成功的快照复查。滚动窗口通常不适合跨地址拼接。使用 V2.1 生成的地址报告，旧报告缺少快照锚点或证据引用时需重查。
 
 Create the manifest and saved reports under the same directory. Paths are confined to that directory. Run `python3 scripts/query.py --project-file project.json` from the Skill directory, using the actual path to your manifest. The project mode reads local evidence only.
