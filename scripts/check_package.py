@@ -28,8 +28,13 @@ def check_package():
         ast.parse(path.read_text(), filename=str(path), feature_version=(3, 10))
     docs = [ROOT / "README.md", ROOT / "README.en.md", ROOT / "CONTRIBUTING.md"]
     docs += list(SKILL.rglob("*.md")) + list((ROOT / "docs").glob("*.md"))
+    docs.append(ROOT / "deploy" / "README.md")
     for path in docs:
-        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", path.read_text()):
+        content = path.read_text()
+        assert "github.com/NextVariable/ChainInquest" not in content, (
+            f"stale repository URL in {path.relative_to(ROOT)}"
+        )
+        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", content):
             if re.match(r"(?:[a-z]+:|#)", target):
                 continue
             destination = (path.parent / target.split("#", 1)[0]).resolve()

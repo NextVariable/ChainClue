@@ -4,7 +4,7 @@
 
 > 让每一个链上结论，都有据可查。
 
-[English](README.en.md) · [安装](#codex-快速开始) · [项目请求](skills/chainclue/references/project.md) · [历史实测](docs/codex-acceptance.md) · [![CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
+[English](README.en.md) · [安装](#codex-快速开始) · [项目请求](skills/chainclue/references/project.md) · [历史实测](docs/codex-acceptance.md) · [![CI](https://github.com/NextVariable/ChainClue/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainClue/actions/workflows/ci.yml)
 
 链索面向 Web3 研究者与开发者。你确认合约和时间范围后，Codex 调用只读脚本，按链核对交易、事件日志与回执，分析直接发起地址的集中度。报告保留原始记录的引用，并标出尚未查全的部分。
 
@@ -20,12 +20,12 @@
 
 ## Codex 快速开始
 
-ChainClue 原名 ChainInquest。旧安装仍用 `$onchain-address-inspector`，新安装使用 `$chainclue`。
+ChainClue 原名 ChainInquest。旧安装仍用 `$onchain-address-inspector`，新安装使用 `$chainclue`。从旧版迁移时保留原目录，先在新工作区验证新调用名。已有报告可离线查看。
 
 在新工作目录安装完整 Skill。若同名目录已经存在，安装命令会保留原目录并提示检查。
 
 ```sh
-git clone https://github.com/NextVariable/ChainInquest.git ChainClue
+git clone https://github.com/NextVariable/ChainClue.git ChainClue
 mkdir -p chainclue-workspace/.agents/skills
 skill_destination="chainclue-workspace/.agents/skills/chainclue"
 if [ -e "$skill_destination" ] || [ -L "$skill_destination" ]; then
@@ -41,7 +41,7 @@ cd chainclue-workspace
 ```text
 使用 $chainclue 核查 Ethereum 主网 Compound V2 Timelock 最近 4 块。
 我确认本次仅查 0x6d903f6003cca6255d85cca4d3b5e5146dc33925，
-来源 https://docs.compound.finance/v2/ 。预算 60 秒。
+来源 https://docs.compound.finance/v2/ 。预算 120 秒。
 有几笔成功交易？直接发起地址是否集中？分别说明交易、事件、回执的覆盖，并给出核对依据。
 ```
 
@@ -63,6 +63,8 @@ python3 "$skill/v3.py" --show JOB_ID
 | 同一地址多份扫描去重、核算净额 | [离线核算](docs/usage.md#reconcile) · Monad 测试网 1.7 导出 |
 | 查项目或主网合约 | [项目调查](docs/v3.md) · Ethereum、Base 主网及 Monad 测试网 · [多链示例](examples/circle-multichain.json) |
 | 查 Monad 测试网单地址 | [地址查询与时间窗](docs/usage.md) · [本地项目聚合](skills/chainclue/references/project.md) |
+
+项目请求中的 `scope` 决定实际查询范围。`--objective` 只调整调查重点。若两个已部署的合约应当同时记录一笔交易或事件，但只有一方返回，报告会标为部分覆盖，并给出缺失方和证据示例。使用 `--resume JOB_ID` 在原范围内重查。已观察到的记录仅代表样本。
 
 覆盖取决于索引水位、RPC 和预算。退出码 2 时仍要读缺口。仅核查顶层交易及指定日志，不做内部调用追踪、身份归因、风险评级或投资判断。
 

@@ -1,6 +1,6 @@
 # 完整使用说明 / Full usage guide
 
-[![自动测试 / CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
+[![自动测试 / CI](https://github.com/NextVariable/ChainClue/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainClue/actions/workflows/ci.yml)
 
 核查钱包与合约地址的链上交易活动，输出成功状态、原生币金额、直接交互集中度和可追溯证据。单地址入口支持 Monad 测试网。项目入口另支持 Base 和 Ethereum 主网。只读、无需连接钱包、基础区块查询无需 API 密钥；默认运行只依赖 Python 3.10+ 标准库，curl 是可选传输。它扫描顶层交易，核对回执和区块身份，以整数 wei 计算成功交易金额，并明确说明漏查、未知状态和统计边界。
 
@@ -101,9 +101,9 @@ python3 skills/chainclue/scripts/query.py \
   --days 7 --total-timeout 120 --progress
 ```
 
-可用 `--days 30` 或一对带时区的 `--from-time`、`--to-time`。仅查区块时加 `--investigate` 可获得同样的报告结构。以太坊主网未配置本地历史快照时，默认使用免密的 Routescan Etherscan 兼容接口；只有 `getblockreward` 水位与 RPC 区块头一致且全部分页完成时，结果才标记为完整。Base 与 Monad 的长范围需要 Etherscan 密钥或运营方快照，否则覆盖状态为未知，不会显示为零活动。索引分页与日志分段会写入 `--history-state`，可用同一状态文件断点续跑。事件仍由 RPC 查询和回执核对。
+可用 `--days 30` 或一对带时区的 `--from-time`、`--to-time`。仅查区块时加 `--investigate` 可获得同样的报告结构。以太坊主网未配置本地历史快照时，默认使用免密的 Routescan Etherscan 兼容接口；只有 `getblockreward` 水位与 RPC 区块头一致且全部分页完成时，结果才标记为完整。Base 与 Monad 的长范围需要 Etherscan 密钥或运营方快照，否则覆盖状态为未知，不会显示为零活动。并发调查请各用独立的状态文件。遇到 `history_state_persist_failed` 时，先检查是否有其他写入者，改用新路径或在确认写入结束后从最近保存的进度重试。索引分页与日志分段会写入 `--history-state`，可用同一状态文件断点续跑。事件仍由 RPC 查询和回执核对。
 
-Use `--days 30` or an explicit pair of timestamps with offsets. For block ranges, opt in with `--investigate`. On Ethereum Mainnet, a credential-free Routescan Etherscan-compatible route is used when a local history snapshot is not configured. A result is complete only when the `getblockreward` watermark matches the RPC header and every page was exhausted. Base and Monad long ranges require an Etherscan key or an operator snapshot; otherwise coverage is unknown, never zero. Index pages and log chunks are checkpointed through `--history-state` for resume. Logs still come from RPC and are reconciled with receipts.
+Use `--days 30` or an explicit pair of timestamps with offsets. For block ranges, opt in with `--investigate`. On Ethereum Mainnet, a credential-free Routescan Etherscan-compatible route is used when a local history snapshot is not configured. A result is complete only when the `getblockreward` watermark matches the RPC header and every page was exhausted. Base and Monad long ranges require an Etherscan key or an operator snapshot; otherwise coverage is unknown, never zero. Use a distinct path per writer. A concurrent or stale save reports `history_state_persist_failed` and preserves the last successful checkpoint. If a crash leaves a sibling `.tmp` file, verify that no writer is active and move the temporary file aside before resuming. Index pages and log chunks are checkpointed through `--history-state` for resume. Logs still come from RPC and are reconciled with receipts.
 
 [调查报告字段、ABI 清单和统计口径 / Report fields, ABI manifest and definitions](../skills/chainclue/references/investigation.md).
 

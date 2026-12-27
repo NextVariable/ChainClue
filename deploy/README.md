@@ -13,8 +13,8 @@ Nothing in this directory contains a real domain, token or API key.
 
 ```text
 /opt/chaininquest/
-  releases/<v4.2-ref>/      checked-out V4.2 tag or verified commit
-  app -> releases/<v4.2-ref>
+  releases/<release-ref>/      checked-out release tag or verified commit
+  app -> releases/<release-ref>
 /etc/chaininquest/beta.env  owner root:chaininquest, mode 0640
 /var/lib/chaininquest/      owner chaininquest:chaininquest, mode 0700
 /var/backups/chaininquest/  owner root, mode 0700
@@ -25,8 +25,8 @@ systemd unit, `preflight.py`, `backup.sh`, `restore.sh` and the retention unit.
 `tests/test_deployment.py` checks this contract.
 
 `deploy/` was introduced after `v4.1.0-beta.1`. Do **not** install the V4.1 tag
-and expect these files to exist. Use the immutable V4.2 release tag once it is
-published, or the exact commit SHA verified in PR #6 before the release.
+and expect these files to exist. Use a published ChainClue tag or a verified commit SHA. Existing service names,
+paths and environment variables stay compatible with v4.2.0-beta.1 deployments.
 
 | Contract | Value |
 | --- | --- |
@@ -56,20 +56,20 @@ published, or the exact commit SHA verified in PR #6 before the release.
    sudo install -d -o root -g chaininquest -m 0750 /etc/chaininquest
    ```
 
-2. Deploy an immutable V4.2 reference without touching `main`.
+2. Deploy a pinned ChainClue release without touching `main`.
 
    ```sh
-   V42_REF=v4.2.0-beta.1   # after publication; before release use the PR #6 head SHA
-   DIR=/opt/chaininquest/releases/$V42_REF
-   sudo -u chaininquest git clone https://github.com/NextVariable/ChainInquest.git "$DIR"
-   sudo -u chaininquest git -C "$DIR" checkout --detach "$V42_REF"
+   RELEASE_REF=v4.3.0
+   DIR=/opt/chaininquest/releases/$RELEASE_REF
+   sudo -u chaininquest git clone https://github.com/NextVariable/ChainClue.git "$DIR"
+   sudo -u chaininquest git -C "$DIR" checkout --detach "$RELEASE_REF"
    sudo -u chaininquest python3 -m venv "$DIR/.venv"
    sudo ln -sfn "$DIR" /opt/chaininquest/app
    test -f /opt/chaininquest/app/deploy/preflight.py
    ```
 
    The final check fails loudly if the selected reference does not contain the
-   V4.2 deployment files.
+   required deployment files.
 
 3. Issue the first token and write the environment file. Keep the token out of
    shell history and repository files.
@@ -181,10 +181,7 @@ removal. Export feedback summaries before deleting aged jobs.
 Do not move or edit the published `v4.1.0-beta.1` tag.
 
 Because the unit runs `deploy/preflight.py` from the application path, the
-rollback target must also contain `deploy/`. For the first V4.2 rollout there is
-no earlier deployed V4.2 release: roll back by stopping the service and
-restoring the pre-upgrade store, or keep a copy of `deploy/` outside the release
-directory before pointing `app` at a V4.1 checkout.
+rollback target must also contain `deploy/`. If there is no compatible prior release, stop the service and restore the pre-upgrade store before choosing a verified rollback target.
 
 ## Runbook
 
@@ -206,7 +203,7 @@ directory before pointing `app` at a V4.1 checkout.
 
 Before starting the service:
 
-- [ ] The V4.2 tag (or the verified PR #6 SHA) is checked out at `/opt/chaininquest/releases/<v4.2-ref>`; the V4.1 tag was not moved.
+- [ ] The selected release is checked out at `/opt/chaininquest/releases/<release-ref>` and contains `deploy/`.
 - [ ] Service account is non-root and owns `/var/lib/chaininquest` with mode 0700.
 - [ ] `/etc/chaininquest/beta.env` is root:chaininquest 0640 and contains the exact HTTPS origin.
 - [ ] Token digests are unique, lowercase SHA-256, one per invited tester.

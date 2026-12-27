@@ -275,6 +275,39 @@ def deployed(contract, block, timestamp):
     )
 
 
+def check_shared_evidence(evidence, summaries, gaps):
+    """Check only deployed members claiming a complete stream in this same snapshot."""
+    members = {c["address"]: c for c in summaries if c["included"]}
+    missing = {}
+    for group, rows in evidence.items():
+        for row in rows:
+            if group == "transactions":
+                expected = {row["from"], row["to"]}
+            else:
+                token = row["token"] or {}
+                expected = {row["contract"]}
+                if token:
+                    pair = ("from", "to") if token["kind"] == "Transfer" else ("owner", "spender")
+                    expected.update(token[k] for k in pair)
+            for address in sorted((expected & members.keys()).difference(row["observed_for"])):
+                member = members[address]
+                if member["coverage"][group]["complete"] and deployed(
+                    member, row["block"], parse_time(row["timestamp"])
+                ):
+                    gap = missing.setdefault(
+                        (address, group),
+                        {
+                            "reason": "missing_shared_evidence",
+                            "group": group,
+                            "address": address,
+                            "example": row["evidence_ref"],
+                            "count": 0,
+                        },
+                    )
+                    gap["count"] += 1
+    gaps.extend(missing.values())
+
+
 def metrics(txs, events, included):
     counts = Counter(t["status"] for t in txs)
     assets = Counter()
@@ -418,6 +451,7 @@ def investigate_project(manifest_path, *, chain_id=CHAIN_ID, require_verified_co
     txs.sort(key=lambda t: (t["block"], t["hash"]))
     events.sort(key=lambda e: (e["block"], e["log_index"]))
     evidence = {"transactions": txs, "events": events}
+    check_shared_evidence(evidence, summaries, gaps)
     catalog = evidence_catalog(chain_id, evidence, provenance)
     for row in txs + events:
         catalog[row["evidence_ref"]]["sources"] = row["observed_for"]

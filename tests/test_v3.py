@@ -13,7 +13,7 @@ from corroboration import corroborate
 from evidence import QueryError
 from jobs import JobStore
 from test_investigation import A, B, Ledger, args, investigate
-from v3 import plan_investigation, run
+from v3 import brief_result, plan_investigation, run
 
 
 def request():
@@ -97,6 +97,92 @@ class InvestigationJobTests(unittest.TestCase):
             self.assertEqual(raised.exception.category, "invalid_job")
             with self.assertRaises(QueryError):
                 store.result(job)
+
+    def test_empty_log_cache_is_scoped_to_chain_and_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.json"
+            config = args("--start-block", "1", "--end-block", "3")
+            config.history_state_path = str(path)
+            empty = Ledger()
+            empty.logs = []
+            investigate(config, empty)
+            doc = json.loads(path.read_text())
+            for key, value in (("chain_id", 1), ("end_block_hash", "0x" + "ab" * 32)):
+                path.write_text(json.dumps({**doc, key: value}))
+                ledger = Ledger()
+                result = investigate(config, ledger)
+                self.assertTrue(any(name == "eth_getLogs" for name, _ in ledger.calls))
+                self.assertEqual(len(result["report"]["on_chain_evidence"]["events"]), 3)
+
+    def test_missing_shared_rows_downgrade_only_affected_streams_and_retry(self):
+        for omitted in ("transactions", "events"):
+            with self.subTest(omitted=omitted), tempfile.TemporaryDirectory() as tmp:
+                store = JobStore(tmp)
+                job = store.create(plan_investigation(request()))
+                query = ContractQuery()
+
+                def response(entry, bounds, seconds):
+                    ledger = Ledger()
+                    call = ledger.call
+
+                    def omit(method, params):
+                        result = call(method, params)
+                        if method == "eth_getBlockByNumber" and omitted == "transactions":
+                            result["transactions"] = []
+                        if method == "eth_getLogs" and omitted == "events":
+                            return []
+                        return result
+
+                    if entry["address"] == B:
+                        ledger.call = omit
+                    with patch("test_v3.Ledger", return_value=ledger):
+                        return query(entry, bounds, seconds)
+
+                state = run(store, job, query_fn=response)
+                self.assertEqual(state["status"], "partial")
+                brief = brief_result(store.result(job))["chains"]["10143"]
+                (gap,) = brief["gaps"]
+                self.assertEqual(gap["reason"], "missing_shared_evidence")
+                self.assertEqual(gap["address"], B)
+                self.assertEqual(gap["count"], 1)
+                self.assertIn(
+                    gap["example"], store.result(job)["chains"]["10143"]["report"]["evidence_index"]
+                )
+                self.assertEqual(
+                    brief["coverage_complete"],
+                    {
+                        "transactions": omitted != "transactions",
+                        "receipts": omitted != "transactions",
+                        "events": omitted != "events",
+                    },
+                )
+                self.assertEqual(run(store, job, query_fn=query)["status"], "complete")
+                self.assertEqual(query.calls, [A, B, B])
+
+    def test_snapshot_mismatch_retries_rejected_contract_including_legacy_job(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as tmp:
+                store = JobStore(tmp)
+                job = store.create(plan_investigation(request()))
+                query = ContractQuery()
+
+                def response(entry, bounds, seconds):
+                    report = query(entry, bounds, seconds)
+                    if entry["address"] == B and query.calls.count(B) == 1:
+                        report["report"]["resolved_range"]["end_block_hash"] = "0x" + "ab" * 32
+                    elif entry["address"] == B:
+                        self.assertNotIn("_history_path", bounds)
+                    return report
+
+                state = run(store, job, query_fn=response)
+                self.assertEqual(state["status"], "partial")
+                self.assertEqual(state["completed"], [f"10143-{A}"])
+                if legacy:
+                    del state["refresh"]
+                    state["completed"].append(f"10143-{B}")
+                    (store.directory(job) / "state.json").write_text(json.dumps(state))
+                self.assertEqual(run(store, job, query_fn=response)["status"], "complete")
+                self.assertEqual(query.calls, [A, B, B])
 
     def test_multicontract_flow_and_resume(self):
         with tempfile.TemporaryDirectory() as tmp:

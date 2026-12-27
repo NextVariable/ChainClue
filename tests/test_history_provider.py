@@ -210,6 +210,34 @@ class RoutescanTests(unittest.TestCase):
         self.assertEqual(rows[0][0]["logIndex"], "0x4")
         self.assertEqual(rows[0][0]["transactionIndex"], "0x3")
 
+    def test_rpc_logs_resume_clears_only_resolved_gaps_and_checks_filters(self):
+        saved = []
+        rpc = RpcAdapter(None)
+        rpc.log_span = 2
+        rpc.call = unittest.mock.Mock(side_effect=[[], QueryError("timeout", "deadline_exceeded")])
+        _, gaps = rpc.logs(1, 4, [{"address": A}], save=saved.append)
+        self.assertEqual(gaps[0]["reason"], "deadline_exceeded")
+        rpc.call = unittest.mock.Mock(return_value=[])
+        _, gaps = rpc.logs(1, 4, [{"address": A}], state=saved[-1], save=saved.append)
+        self.assertEqual(gaps, [])
+        self.assertTrue(saved[-1]["done"])
+        self.assertEqual(len(rpc.log_answered_ranges), 2)
+        self.assertEqual(rpc.call.call_count, 1)
+        rpc.logs(1, 4, [{"address": OTHER}], state=saved[-1])
+        self.assertEqual(rpc.call.call_count, 3)
+
+    def test_rpc_truncated_rows_are_refetched_without_duplicates(self):
+        rpc = RpcAdapter(None)
+        rpc.call = unittest.mock.Mock(return_value=[{"id": 1}, {"id": 2}])
+        saved = []
+        with patch("adapters.MAX_LOGS", 1):
+            rows, gaps = rpc.logs(1, 2, [{}], save=saved.append)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(gaps[0]["reason"], "log_budget")
+        rows, gaps = rpc.logs(1, 2, [{}], state=saved[-1])
+        self.assertEqual([r[0]["id"] for r in rows], [1, 2])
+        self.assertEqual(gaps, [])
+
     def test_rpc_logs_resume_skips_answered_chunks(self):
         class Client:
             url = "https://example.org"
@@ -439,6 +467,32 @@ class RoutescanTests(unittest.TestCase):
 
 
 class StateFileTests(unittest.TestCase):
+    def test_history_saver_rejects_stale_writer_and_keeps_latest_progress(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "history.json"
+            _, first = history_saver(path)
+            _, stale = history_saver(path)
+            first({"page": 1})
+            _, older = history_saver(path)
+            first({"page": 2})
+            stale({"page": 0})
+            older({"page": 1})
+            self.assertEqual(stale.last_error, "FileExistsError")
+            self.assertEqual(older.last_error, "FileExistsError")
+            self.assertEqual(first.failures, 0)
+            self.assertEqual(history_saver(path)[0], {"page": 2})
+
+    def test_concurrent_writer_never_touches_another_writers_temporary_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "history.json"
+            _, save = history_saver(path)
+            other = Path(root) / "history.json.tmp"
+            other.write_text("writing")
+            save({"page": 0})
+            self.assertEqual(save.last_error, "FileExistsError")
+            self.assertEqual(other.read_text(), "writing")
+            self.assertFalse(path.exists())
+
     def test_atomic_save_sets_private_permissions_and_keeps_last_good(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "history-state.json"

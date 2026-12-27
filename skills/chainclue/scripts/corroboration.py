@@ -9,11 +9,18 @@ from evidence import QueryError, apply_receipt_status, quantity
 from rpc_client import Client
 
 
-def corroborate(chain_id, result, seconds):
+def secondary_endpoint(chain_id):
     secondary = os.environ.get(CHAINS[chain_id].env + "_SECONDARY")
+    if secondary and secondary.rstrip("/") != CHAINS[chain_id].endpoint().rstrip("/"):
+        return secondary
+    return None
+
+
+def corroborate(chain_id, result, seconds):
+    secondary = secondary_endpoint(chain_id)
     report = result["report"]
     bounds = report["resolved_range"]
-    if not secondary or secondary.rstrip("/") == CHAINS[chain_id].endpoint().rstrip("/"):
+    if not secondary:
         return {"status": "not_run", "reason": "distinct_secondary_endpoint_required"}
     if not bounds or seconds < 2:
         return {"status": "not_run", "reason": "snapshot_or_budget_unavailable"}

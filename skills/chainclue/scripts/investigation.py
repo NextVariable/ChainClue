@@ -44,13 +44,21 @@ def timestamp(value):
 def history_saver(path):
     """Load and atomically persist per-address history progress.
 
-    One writer per state path is expected; a shared path is last-writer-wins.
+    Reject concurrent writes and stale checkpoints instead of overwriting newer progress.
     """
     if not path:
         return None, None
+
+    def revision(stat):
+        # Reading and renaming can change access and status-change times.
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+    target = Path(path)
     document = None
+    version = None
     try:
-        with open(path, encoding="utf-8") as handle:
+        with target.open(encoding="utf-8") as handle:
+            version = revision(os.fstat(handle.fileno()))
             candidate = json.load(handle)
         if isinstance(candidate, dict):
             document = candidate
@@ -59,23 +67,30 @@ def history_saver(path):
     failed = False
 
     def save(value):
-        nonlocal failed
+        nonlocal failed, version
         if failed:
             return
         try:
             body = json.dumps(value, ensure_ascii=True, separators=(",", ":"))
             if len(body) > 16 * 1024 * 1024:
                 raise ValueError
-            target = Path(path)
             temporary = target.with_suffix(target.suffix + ".tmp")
             # Private mode is applied at creation; a post-hoc chmod would leave
             # a readable window after the file appears.
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             try:
                 with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                    # The exclusive temporary file serializes the comparison and replace.
+                    try:
+                        current = revision(target.stat())
+                    except FileNotFoundError:
+                        current = None
+                    if current != version:
+                        raise FileExistsError("A newer history checkpoint exists")
                     handle.write(body)
                     handle.flush()
                     os.fsync(handle.fileno())
+                    version = revision(os.fstat(handle.fileno()))
                 os.replace(temporary, target)
             except BaseException:
                 try:
@@ -496,7 +511,11 @@ def investigate(args, client=None, index=None, now=None):
     chain = CHAINS[chain_id]
     address = args.address.lower() if ADDRESS.fullmatch(args.address) else None
     history, persist = history_saver(getattr(args, "history_state_path", None))
-    if not isinstance(history, dict):
+    if (
+        not isinstance(history, dict)
+        or history.get("chain_id") != chain_id
+        or history.get("address") != address
+    ):
         history = {}
     history.update({"schema_version": 1, "chain_id": chain_id, "address": address})
 
@@ -613,6 +632,11 @@ def investigate(args, client=None, index=None, now=None):
         if first <= last:
             anchor = rpc.header(last)
             resolved["end_block_hash"] = anchor[1]
+            if history.get("end_block_hash") != anchor[1]:
+                # Even an empty cached log response belongs to one canonical snapshot.
+                history.pop("transactions", None)
+                history.pop("logs_index", None)
+                history["end_block_hash"] = anchor[1]
             if getattr(args, "verify_contract", False):
                 progress.update("contract_identity")
                 code = rpc.call("eth_getCode", [address, hex(last)])

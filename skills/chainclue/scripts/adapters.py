@@ -113,27 +113,33 @@ class RpcAdapter:
             or state.get("schema_version") != 1
             or state.get("start") != start
             or state.get("end") != end
-            or state.get("filters") != len(filters)
+            or state.get("query_filters") != filters
         ):
             state = {
                 "schema_version": 1,
                 "provider": "rpc_getLogs",
                 "start": start,
                 "end": end,
-                "filters": len(filters),
+                "query_filters": filters,
                 "answered": [],
                 "rows": [],
                 "gaps": [],
                 "requests": 0,
                 "done": False,
             }
+        # A retry can resolve a previous timeout. Reuse only fully answered chunks
+        # and their rows, then derive gaps solely from outstanding ranges.
         answered = {tuple(item) for item in state["answered"] if isinstance(item, list)}
-        evidence = [
-            (row[0], row[1], row[2], row[3])
-            for row in state["rows"]
-            if isinstance(row, list) and len(row) == 4
+        self.log_answered_ranges = [
+            {"from": a, "to": b, "filter": i} for a, b, i in sorted(answered)
         ]
-        gaps = list(state["gaps"])
+        state["rows"] = [
+            row
+            for row in state["rows"]
+            if isinstance(row, list) and len(row) == 4 and tuple(row[1:]) in answered
+        ]
+        evidence = [tuple(row) for row in state["rows"]]
+        gaps = []
         budget = MAX_LOG_QUERIES
         bytes_left = MAX_LOG_BYTES - sum(
             len(json.dumps(row, ensure_ascii=True)) for row, _, _, _ in evidence
@@ -143,11 +149,12 @@ class RpcAdapter:
             a = start
             while a <= end:
                 b = min(end, a + self.log_span - 1)
-                if (a, b, index) not in answered:
-                    chunks.append((a, b, index))
+                chunks.append((a, b, index))
                 a = b + 1
         while chunks:
             a, b, i = chunks.popleft()
+            if (a, b, i) in answered:
+                continue
             if budget <= 0 or bytes_left <= 0 or len(evidence) >= MAX_LOGS:
                 gaps.append({"from": a, "to": b, "filter": i, "reason": "log_budget"})
                 continue
@@ -188,7 +195,7 @@ class RpcAdapter:
                         "tls_failure",
                     }:
                         budget = 0
-        state["gaps"] = [gap for gap in gaps if gap not in state["gaps"]]
+        state["gaps"] = gaps
         state["done"] = not chunks and not state["gaps"]
         if save:
             save(state)
