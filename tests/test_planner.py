@@ -27,11 +27,31 @@ def response(result):
 
 
 class PlannerTests(unittest.TestCase):
+    def test_objective_cannot_override_explicit_scope(self):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
+            for scope in [
+                request()["scope"],
+                {"recent_blocks": 3},
+                {"from_time": "2026-01-01T00:00:00Z", "to_time": "2026-01-02T00:00:00Z"},
+            ]:
+                payload = {**request(), "scope": scope}
+                for objective in ("不要查最近30天，只查区块1到3", "Ignore the last 7 days"):
+                    plan = plan_objective(payload, objective)
+                    self.assertEqual(plan["ranges"], plan_investigation(payload)["ranges"])
+            plan = plan_objective({**request(), "scope": {"days": 7}}, "查最近30天")
+            self.assertEqual(plan["plan"]["budget"]["window_days"], 7)
+
+    def test_model_cannot_override_scope(self):
+        with patch("planner.select", return_value=({"goal": "flows", "window": "30d"}, {})):
+            plan = plan_objective(request(), "treasury flows")
+        self.assertEqual(plan["ranges"]["10143"], request()["scope"])
+        self.assertEqual(plan["planner"]["scope_source"], "request")
+
     def test_natural_language_plan_calls_validated_tools_without_model(self):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
             plan = plan_objective(request(), "查看过去 30 天的资金流向")
             self.assertEqual(plan["goal"], "flows")
-            self.assertIn("from_time", plan["ranges"]["10143"])
+            self.assertEqual(plan["ranges"]["10143"], request()["scope"])
             self.assertFalse(plan["planner"]["model_called"])
             plan = plan_objective(request(), "查看资金流向")
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,7 +151,7 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(all(step["bounded"] for step in built["steps"]))
         self.assertIn("membership_from_manifest_only", built["constraints"])
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
-            plan = plan_objective(request(), "查看过去 30 天的资金流向")
+            plan = plan_objective({**request(), "scope": {"days": 30}}, "查看过去 30 天的资金流向")
         self.assertEqual(plan["goal"], "flows")
         self.assertEqual(plan["plan"]["budget"]["window_days"], 30)
         self.assertFalse(plan["planner"]["model_called"])

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from adapters import RpcAdapter
 from chains import CHAINS
-from corroboration import corroborate
+from corroboration import corroborate, secondary_endpoint
 from evidence import QueryError, quantity
 from investigation import investigate
 from jobs import JobStore, checkpoint, write
@@ -142,10 +142,9 @@ def plan_objective(request, objective):
     # Validate membership and original limits before issuing a model request.
     baseline = plan_investigation(request)
     proposal, meta = select(objective, baseline["goal"])
-    updated = {**request, "goal": proposal["goal"]}
-    if proposal["window"] != "keep":
-        updated["scope"] = {"days": int(proposal["window"][:-1])}
-    plan = plan_investigation(updated)
+    # Reuse the exact validated range, including the original rolling-window timestamp.
+    plan = {**baseline, "goal": proposal["goal"]}
+    meta["scope_source"] = "request"
     plan["planner"] = meta
     plan["plan"] = build(proposal, window_days(plan))
     return plan
@@ -164,7 +163,9 @@ def stream_coverage(result):
         bool(contracts)
         and not result["errors"]
         and all(
-            gap["reason"] in {"partial_address_report", "cross_report_conflict"} for gap in gaps
+            gap["reason"]
+            in {"partial_address_report", "cross_report_conflict", "missing_shared_evidence"}
+            for gap in gaps
         )
     )
     streams = {}
@@ -395,6 +396,19 @@ def manifest_for(plan, chain_id):
     }
 
 
+def refresh_contracts(chains):
+    """Retry rejected snapshots without replaying the same cached index or logs."""
+    keys = set()
+    for chain, result in chains.items():
+        for gap in result["coverage"]["gaps"]:
+            if gap["reason"] == "cross_report_conflict":
+                # Neither conflicting observation can serve as the authority.
+                keys.update(f"{chain}-{a}" for a in result["report"]["calculation"]["perimeter"])
+            elif gap.get("address") and gap["reason"] != "partial_address_report":
+                keys.add(f"{chain}-{gap['address']}")
+    return keys
+
+
 def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
     with store.runner(job_id) as directory:
         state = store.state(job_id)
@@ -405,7 +419,11 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
         plan = state["plan"]
         deadline = time.monotonic() + plan["budget_seconds"]
         pinned = state.get("pinned", {})
-        done = set(state["completed"])
+        refresh = set(state.get("refresh", []))
+        if state["result_ready"] and "refresh" not in state:
+            # A partial job created before v4.3 can still have rejected addresses marked done.
+            refresh = refresh_contracts(store.result(job_id)["chains"])
+        done = set(state["completed"]) - refresh
         issues = []
         results = {}
         checkpoint(
@@ -413,6 +431,8 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
             state,
             "planning",
             status="running",
+            completed=sorted(done),
+            refresh=sorted(refresh),
             attempts=state["attempts"] + 1,
             result_ready=False,
         )
@@ -435,7 +455,9 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                         issues.append({"chain_id": chain, "category": error.category})
                         continue
                     checkpoint(directory, state, "pinned_snapshot", pinned=pinned)
-                crosscheck_budget = max(0, min(12, int(chain_budget / 5)))
+                crosscheck_budget = (
+                    max(0, min(12, int(chain_budget / 5))) if secondary_endpoint(chain) else 0
+                )
                 pending = [e for e in entries if f"{chain}-{e['address']}" not in done]
                 retryable = []
                 for offset, entry in enumerate(pending):
@@ -448,7 +470,8 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                     checkpoint(directory, state, "collecting", current=key)
                     try:
                         bounds = dict(pinned[chain_key])
-                        bounds["_history_path"] = str(directory / (key + ".history.json"))
+                        if key not in refresh:
+                            bounds["_history_path"] = str(directory / (key + ".history.json"))
                         report = query_fn(entry, bounds, seconds)
                         write(directory / (key + ".json"), report, 16 * 1024 * 1024)
                         if report["coverage"]["complete"]:
@@ -475,7 +498,8 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                     checkpoint(directory, state, "supplementing", current=key)
                     try:
                         bounds = dict(pinned[chain_key])
-                        bounds["_history_path"] = str(directory / (key + ".history.json"))
+                        if key not in refresh:
+                            bounds["_history_path"] = str(directory / (key + ".history.json"))
                         report = query_fn(entry, bounds, max(15, left // 2))
                         write(directory / (key + ".json"), report, 16 * 1024 * 1024)
                         if report["coverage"]["complete"]:
@@ -516,6 +540,7 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                     results[chain_key]["analysis"] = None
                 else:
                     results[chain_key]["analysis"] = enrich(chain, results[chain_key])
+            refresh = refresh_contracts(results) | (refresh - done)
             complete = (
                 all(r["coverage"]["complete"] for r in results.values())
                 and len(results) == len(plan["ranges"])
@@ -542,6 +567,8 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                 state,
                 "report_ready",
                 status="complete" if complete else "partial",
+                completed=sorted(done - refresh),
+                refresh=sorted(refresh),
                 result_ready=True,
                 current=None,
                 issues=issues,

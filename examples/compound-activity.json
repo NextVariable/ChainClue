@@ -3,7 +3,7 @@
   "scope": {
     "recent_blocks": 4
   },
-  "budget_seconds": 60,
+  "budget_seconds": 120,
   "manifest": {
     "schema_version": "1",
     "project": "Compound V2 · Timelock",

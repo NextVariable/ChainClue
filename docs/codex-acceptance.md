@@ -6,7 +6,7 @@ The host acceptance covers discovering the installed Skill, converting a natural
 
 ## Tested setup
 
-- Source revision: [`6f53e1dc96644faa154ecf92edf1293a5e769a43`](https://github.com/NextVariable/ChainInquest/commit/6f53e1dc96644faa154ecf92edf1293a5e769a43). The [baseline CI](https://github.com/NextVariable/ChainInquest/actions/runs/45047365893) ran separately.
+- Source revision: [`6f53e1dc96644faa154ecf92edf1293a5e769a43`](https://github.com/NextVariable/ChainClue/commit/6f53e1dc96644faa154ecf92edf1293a5e769a43). The [baseline CI](https://github.com/NextVariable/ChainClue/actions/runs/45047365893) ran separately.
 - Host: Codex CLI `0.171.0-alpha.13` bundled with the desktop app, authenticated through ChatGPT. Each case used a separate real `codex exec --json` session. No account details are published.
 - Installation: the full 27-file Skill package was copied to the investigation workspace's `.agents/skills/onchain-address-inspector`. Codex `skills/list` reported the workspace copy as enabled, and tool calls in all three sessions read that copy's `SKILL.md`.
 - Runtime: Python 3.14.3. The host called the installed `scripts/query.py` or `scripts/v3.py`, read the resulting JSON, and produced a final report. Standalone CLI help checks were installation checks. No mocks or replayed reports counted as host acceptance.

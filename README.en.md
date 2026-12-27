@@ -4,7 +4,7 @@
 
 > Back every onchain finding with evidence.
 
-[中文](README.md) · [Install](#codex-quickstart) · [Project requests](skills/chainclue/references/project.md) · [Host acceptance](docs/codex-acceptance.md) · [![CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
+[中文](README.md) · [Install](#codex-quickstart) · [Project requests](skills/chainclue/references/project.md) · [Host acceptance](docs/codex-acceptance.md) · [![CI](https://github.com/NextVariable/ChainClue/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainClue/actions/workflows/ci.yml)
 
 ChainClue helps Web3 researchers and developers investigate activity across confirmed contracts. Codex runs read-only checks on transactions, logs and receipts for each chain. Reports show how concentrated direct senders are, link findings to the underlying records and identify coverage gaps.
 
@@ -20,12 +20,12 @@ See [historical evidence](docs/codex-acceptance.md). Each case covers only the n
 
 ## Codex quickstart
 
-ChainClue was previously called ChainInquest. Existing installations use `$onchain-address-inspector`. New installations use `$chainclue`.
+ChainClue was previously called ChainInquest. Existing installations use `$onchain-address-inspector`. New installations use `$chainclue`. Keep the old directory while you verify the new command in a fresh workspace. Saved reports remain readable offline.
 
 Copy the complete Skill into a new investigation workspace. The command preserves an existing installation and prints its location for review.
 
 ```sh
-git clone https://github.com/NextVariable/ChainInquest.git ChainClue
+git clone https://github.com/NextVariable/ChainClue.git ChainClue
 mkdir -p chainclue-workspace/.agents/skills
 skill_destination="chainclue-workspace/.agents/skills/chainclue"
 if [ -e "$skill_destination" ] || [ -L "$skill_destination" ]; then
@@ -41,7 +41,7 @@ Open the workspace in Codex and use the installed Skill.
 ```text
 Use $chainclue for the latest 4 blocks of Compound V2 Timelock on Ethereum.
 I confirm this scope only: 0x6d903f6003cca6255d85cca4d3b5e5146dc33925
-Source https://docs.compound.finance/v2/ . Budget 60 seconds.
+Source https://docs.compound.finance/v2/ . Budget 120 seconds.
 How many transactions succeeded? How concentrated were direct senders?
 Show the evidence and separate transaction, log and receipt coverage.
 ```
@@ -54,6 +54,8 @@ python3 "$skill/v3.py" --input examples/compound-activity.json --brief
 # Substitute the returned ID to inspect stored evidence offline
 python3 "$skill/v3.py" --show JOB_ID
 ```
+
+The request’s `scope` controls the range. An optional `--objective` can refine the focus only. If a transaction or event should appear in two deployed contracts’ reports and one omits it, coverage is partial. The gap identifies the missing side and links an example. Treat observed counts as samples and use `--resume JOB_ID` to retry within the original range.
 
 ## Choose a workflow
 
