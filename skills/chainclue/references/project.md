@@ -24,7 +24,7 @@
 }
 ```
 
-- `goal` 选 activity（直接发起与成功子集）、flows（成功顶层原生币）或 overview（两者）。可选 `--objective` 只调整重点，始终按请求中的 `scope` 查询。遇到 `missing_shared_evidence` 时说明缺失方、证据示例及样本限制。用 `--resume` 重查异常合约。
+- `goal` 选 activity（直接发起与成功子集）、flows（成功顶层原生币）或 overview（两者）。明确填写的 `goal` 和 `scope` 优先。仅省略 `goal` 时才由 `--objective` 推断调查目标。回执冲突时隔离关联事件，快照冲突时续跑会重查该链的已确认合约。遇到 `missing_shared_evidence` 时说明缺失方、证据示例及样本限制。用 `--resume` 重查异常合约。
 - 链 ID 为 1、8453、10143。最多 8 项，预算 15–240 秒。可选部署区块和时间，未知时按未知处理。即使有字节码，归属仍依赖人工确认。
 - `scope` 只能选一种。最近 1–32 块，单链指定 `start_block` 和 `end_block`（最多 32 块），`{"days": 7}` 或 30 天，或带时区的整秒 `from_time` 和 `to_time`（左闭右开，最多 30 天）。多链按统一时间比较，最近块按各链分别取样。
 - 历史索引优先使用已配置的本地快照。Ethereum 可用 Routescan，其他网络的长窗口交易候选可能需要 `ETHERSCAN_API_KEY`。无索引水位证明时不能宣称完整历史。

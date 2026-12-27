@@ -210,6 +210,19 @@ class RoutescanTests(unittest.TestCase):
         self.assertEqual(rows[0][0]["logIndex"], "0x4")
         self.assertEqual(rows[0][0]["transactionIndex"], "0x3")
 
+    def test_budget_restored_and_only_one_log_retry_after_rate_limit(self):
+        client = unittest.mock.Mock(retries=0, deadline=1000)
+        client.remaining.return_value = 60
+        rpc = RpcAdapter(client)
+        with rpc.reserve_budget(cap=20, fraction=0.2):
+            self.assertEqual(client.deadline, 988)
+        self.assertEqual(client.deadline, 1000)
+        with patch("adapters.time.monotonic", return_value=990):
+            client.call.side_effect = QueryError("slow down", "rate_limited")
+            _, gaps = rpc.logs(1, 2, [{}])
+            self.assertEqual(client.call.call_count, 2)
+            self.assertEqual(gaps[0]["reason"], "rate_limited")
+
     def test_rpc_logs_resume_clears_only_resolved_gaps_and_checks_filters(self):
         saved = []
         rpc = RpcAdapter(None)

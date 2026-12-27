@@ -160,29 +160,53 @@ class InvestigationJobTests(unittest.TestCase):
                 self.assertEqual(query.calls, [A, B, B])
 
     def test_snapshot_mismatch_retries_rejected_contract_including_legacy_job(self):
-        for legacy in (False, True):
-            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as tmp:
+        for legacy, wrong in ((False, A), (False, B), (True, A), (True, B)):
+            with self.subTest(legacy=legacy, wrong=wrong), tempfile.TemporaryDirectory() as tmp:
                 store = JobStore(tmp)
                 job = store.create(plan_investigation(request()))
                 query = ContractQuery()
 
                 def response(entry, bounds, seconds):
                     report = query(entry, bounds, seconds)
-                    if entry["address"] == B and query.calls.count(B) == 1:
+                    if entry["address"] == wrong and query.calls.count(wrong) == 1:
                         report["report"]["resolved_range"]["end_block_hash"] = "0x" + "ab" * 32
-                    elif entry["address"] == B:
+                    elif query.calls.count(entry["address"]) > 1:
                         self.assertNotIn("_history_path", bounds)
                     return report
 
                 state = run(store, job, query_fn=response)
                 self.assertEqual(state["status"], "partial")
-                self.assertEqual(state["completed"], [f"10143-{A}"])
+                self.assertEqual(state["completed"], [])
                 if legacy:
                     del state["refresh"]
-                    state["completed"].append(f"10143-{B}")
+                    state["completed"] = [f"10143-{A}", f"10143-{B}"]
                     (store.directory(job) / "state.json").write_text(json.dumps(state))
                 self.assertEqual(run(store, job, query_fn=response)["status"], "complete")
-                self.assertEqual(query.calls, [A, B, B])
+                self.assertEqual(query.calls, [A, B, A, B])
+
+    def test_disputed_transaction_quarantines_its_events(self):
+        query = ContractQuery()
+
+        def response(entry, bounds, seconds):
+            ledger = Ledger()
+            if entry["address"] == B:
+                ledger.status = "0x0"
+                ledger.logs = []
+            else:
+                ledger.logs = [ledger.log, ledger.unknown]
+            with patch("test_v3.Ledger", return_value=ledger):
+                return query(entry, bounds, seconds)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JobStore(tmp)
+            job = store.create(plan_investigation(request()))
+            self.assertEqual(run(store, job, query_fn=response)["status"], "partial")
+            saved = store.result(job)
+            brief = brief_result(saved)["chains"]["10143"]
+            self.assertIsNone(brief["events"])
+            self.assertFalse(brief["coverage_complete"]["events"])
+            self.assertEqual(saved["chains"]["10143"]["report"]["on_chain_evidence"]["events"], [])
+            self.assertEqual(run(store, job, query_fn=query)["status"], "complete")
 
     def test_multicontract_flow_and_resume(self):
         with tempfile.TemporaryDirectory() as tmp:

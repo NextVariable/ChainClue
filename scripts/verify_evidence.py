@@ -76,6 +76,18 @@ def verify_project(result):
         stats["status"][status] == sum(t["status"] == status for t in txs)
         for status in ("success", "failed", "unknown")
     )
+    for t in txs:
+        assert t["from"] == t["raw_transaction"]["from"].lower()
+        recipient = t["raw_transaction"]["to"]
+        assert t["to"] == (recipient.lower() if recipient else None)
+    callers = collections.Counter(
+        t["raw_transaction"]["from"].lower() for t in txs if active(t, "to")
+    )
+    denominator = sum(callers.values())
+    assert stats["direct_initiators"] == [
+        {"address": address, "count": count, "denominator": denominator}
+        for address, count in sorted(callers.items(), key=lambda pair: (-pair[1], pair[0]))
+    ], "Direct initiator counts or denominators differ from transaction evidence"
     for direction, match in (
         ("in", lambda a, b: not a and b),
         ("out", lambda a, b: a and not b),
@@ -161,6 +173,8 @@ def verify_investigation(result):
 
 
 def verify(path):
+    if not __debug__:
+        raise RuntimeError("Evidence verification requires Python assertions. Run without -O.")
     result = json.loads(path.read_text())
     if result.get("schema_version") == "investigation-3":
         chains = {}

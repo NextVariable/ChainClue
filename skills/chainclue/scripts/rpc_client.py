@@ -211,6 +211,10 @@ class Client:
                     )
                 if category in ("invalid_response", "tls_failure"):
                     break
+                if category == "rate_limited":
+                    # All workers share the provider's cooldown and the original deadline.
+                    with self.lock:
+                        self.next_request = max(self.next_request, time.monotonic() + 1.0)
                 if attempt < self.retries:
                     try:
                         self.pause(0.5 * (2**attempt))

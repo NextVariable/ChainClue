@@ -653,53 +653,55 @@ def investigate(args, client=None, index=None, now=None):
                     "block_hash": anchor[1],
                     "bytecode_json_sha256": digest(code.lower()),
                 }
-            with rpc.reserve_snapshot_budget():
-                progress.update("transactions")
-                if last - first + 1 <= MAX_BLOCKS:
-                    txs, coverage["transactions"] = legacy_transactions(args, rpc, first, last)
-                else:
-                    key = os.environ.get("ETHERSCAN_API_KEY")
-                    if index is None:
-                        from history import provider_for
+            with rpc.reserve_budget():
+                # Leave time for the three log filters even on receipt-heavy contracts.
+                with rpc.reserve_budget(cap=20.0, fraction=0.2):
+                    progress.update("transactions")
+                    if last - first + 1 <= MAX_BLOCKS:
+                        txs, coverage["transactions"] = legacy_transactions(args, rpc, first, last)
+                    else:
+                        key = os.environ.get("ETHERSCAN_API_KEY")
+                        if index is None:
+                            from history import provider_for
 
-                        index = provider_for(chain_id, raw_client, rpc, key)
-                    source["transaction_index"] = getattr(index, "name", "none_configured")
-                    txs, coverage["transactions"] = indexed_transactions(
-                        rpc,
-                        index,
-                        address,
-                        first,
-                        last,
-                        state=history.get("transactions"),
-                        save=save_transactions,
-                    )
-                if window and any(
-                    not window[0]
-                    <= int(dt.datetime.fromisoformat(tx["timestamp"]).timestamp())
-                    < window[1]
-                    for tx in txs
-                ):
-                    coverage["transactions"]["complete"] = False
-                    coverage["transactions"]["usable"] = False
-                    coverage["transactions"]["observed"] = False
-                    coverage["transactions"]["gaps"].append(
-                        {"reason": "transaction_timestamp_mismatch"}
-                    )
-                txs.sort(key=lambda t: (t["block"], t["hash"]))
-                if coverage["transactions"]["method"] != "rpc_block_scan":
-                    for tx in txs[:MAX_RECEIPTS]:
-                        try:
-                            apply_receipt_status(cache.receipt(rpc, tx["hash"]), tx)
-                        except QueryError as error:
-                            tx["receipt_error"] = error.detail()
-                        compare_index_claims(tx, coverage["transactions"])
-                else:
-                    failures = {
-                        e["hash"]: e for e in coverage["transactions"]["errors"] if "hash" in e
-                    }
-                    for tx in txs:
-                        if tx["status"] == "unknown" and tx["hash"] in failures:
-                            tx["receipt_error"] = failures[tx["hash"]]
+                            index = provider_for(chain_id, raw_client, rpc, key)
+                        source["transaction_index"] = getattr(index, "name", "none_configured")
+                        txs, coverage["transactions"] = indexed_transactions(
+                            rpc,
+                            index,
+                            address,
+                            first,
+                            last,
+                            state=history.get("transactions"),
+                            save=save_transactions,
+                        )
+                    if window and any(
+                        not window[0]
+                        <= int(dt.datetime.fromisoformat(tx["timestamp"]).timestamp())
+                        < window[1]
+                        for tx in txs
+                    ):
+                        coverage["transactions"]["complete"] = False
+                        coverage["transactions"]["usable"] = False
+                        coverage["transactions"]["observed"] = False
+                        coverage["transactions"]["gaps"].append(
+                            {"reason": "transaction_timestamp_mismatch"}
+                        )
+                    txs.sort(key=lambda t: (t["block"], t["hash"]))
+                    if coverage["transactions"]["method"] != "rpc_block_scan":
+                        for tx in txs[:MAX_RECEIPTS]:
+                            try:
+                                apply_receipt_status(cache.receipt(rpc, tx["hash"]), tx)
+                            except QueryError as error:
+                                tx["receipt_error"] = error.detail()
+                            compare_index_claims(tx, coverage["transactions"])
+                    else:
+                        failures = {
+                            e["hash"]: e for e in coverage["transactions"]["errors"] if "hash" in e
+                        }
+                        for tx in txs:
+                            if tx["status"] == "unknown" and tx["hash"] in failures:
+                                tx["receipt_error"] = failures[tx["hash"]]
                 progress.update("events")
                 events, rejected, coverage["events"] = get_events(
                     rpc,

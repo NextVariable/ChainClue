@@ -143,7 +143,8 @@ def plan_objective(request, objective):
     baseline = plan_investigation(request)
     proposal, meta = select(objective, baseline["goal"])
     # Reuse the exact validated range, including the original rolling-window timestamp.
-    plan = {**baseline, "goal": proposal["goal"]}
+    plan = {**baseline, "goal": request.get("goal", proposal["goal"])}
+    meta["goal_source"] = "request" if "goal" in request else "objective"
     meta["scope_source"] = "request"
     plan["planner"] = meta
     plan["plan"] = build(proposal, window_days(plan))
@@ -175,6 +176,10 @@ def stream_coverage(result):
             and all(c["included"] and c["coverage"][group]["complete"] is True for c in contracts)
             and not any(gap.get("group") == group for gap in gaps)
         )
+    if any(
+        g["reason"] == "cross_report_conflict" and g.get("group") == "transactions" for g in gaps
+    ):
+        streams["events"] = False
     streams["receipts"] &= streams["transactions"]
     return streams
 
@@ -401,7 +406,7 @@ def refresh_contracts(chains):
     keys = set()
     for chain, result in chains.items():
         for gap in result["coverage"]["gaps"]:
-            if gap["reason"] == "cross_report_conflict":
+            if gap["reason"] in {"cross_report_conflict", "incomparable_report"}:
                 # Neither conflicting observation can serve as the authority.
                 keys.update(f"{chain}-{a}" for a in result["report"]["calculation"]["perimeter"])
             elif gap.get("address") and gap["reason"] != "partial_address_report":

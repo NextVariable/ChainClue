@@ -41,6 +41,17 @@ class PlannerTests(unittest.TestCase):
             plan = plan_objective({**request(), "scope": {"days": 7}}, "查最近30天")
             self.assertEqual(plan["plan"]["budget"]["window_days"], 7)
 
+    def test_structured_goal_wins_over_negation_and_model(self):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            for text in (
+                "不要查资金流向，只查活跃度",
+                "Only check activity. Do not analyze transfers.",
+            ):
+                self.assertEqual(plan_objective(request(), text)["goal"], "activity")
+                self.assertEqual(select(text, "activity")[0]["goal"], "activity")
+        with patch("planner.select", return_value=({"goal": "flows", "window": "keep"}, {})):
+            self.assertEqual(plan_objective(request(), "flows")["goal"], "activity")
+
     def test_model_cannot_override_scope(self):
         with patch("planner.select", return_value=({"goal": "flows", "window": "30d"}, {})):
             plan = plan_objective(request(), "treasury flows")
@@ -49,11 +60,15 @@ class PlannerTests(unittest.TestCase):
 
     def test_natural_language_plan_calls_validated_tools_without_model(self):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
-            plan = plan_objective(request(), "查看过去 30 天的资金流向")
+            plan = plan_objective(
+                {k: v for k, v in request().items() if k != "goal"}, "查看过去 30 天的资金流向"
+            )
             self.assertEqual(plan["goal"], "flows")
             self.assertEqual(plan["ranges"]["10143"], request()["scope"])
             self.assertFalse(plan["planner"]["model_called"])
-            plan = plan_objective(request(), "查看资金流向")
+            plan = plan_objective(
+                {k: v for k, v in request().items() if k != "goal"}, "查看资金流向"
+            )
         with tempfile.TemporaryDirectory() as tmp:
             store = JobStore(tmp)
             job = store.create(plan)
@@ -151,14 +166,18 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(all(step["bounded"] for step in built["steps"]))
         self.assertIn("membership_from_manifest_only", built["constraints"])
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
-            plan = plan_objective({**request(), "scope": {"days": 30}}, "查看过去 30 天的资金流向")
+            plan = plan_objective(
+                {**request(), "goal": "flows", "scope": {"days": 30}}, "查看过去 30 天的资金流向"
+            )
         self.assertEqual(plan["goal"], "flows")
         self.assertEqual(plan["plan"]["budget"]["window_days"], 30)
         self.assertFalse(plan["planner"]["model_called"])
 
     def test_one_bounded_supplement_after_retryable_failure(self):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
-            plan = plan_objective(request(), "查看资金流向")
+            plan = plan_objective(
+                {k: v for k, v in request().items() if k != "goal"}, "查看资金流向"
+            )
         calls = []
         base = ContractQuery()
 
