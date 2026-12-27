@@ -1,4 +1,4 @@
-# ChainInquest V4 Beta
+# ChainClue V4 Beta
 
 V4 reuses the V3 execution path and the single-address Skill. It adds historical candidate discovery, a bounded natural-language planner, an evidence-led report and closed-beta access controls. The scope is read-only and restricted to curated project contracts.
 
@@ -7,7 +7,7 @@ V4 reuses the V3 execution path and the single-address Skill. It adds historical
 From the repository root, run `python3 web/server.py --port 8000`. Open `http://127.0.0.1:8000`, then enter a project name, contract addresses, the HTTPS page that lists them, a goal and a time scope. Preview the readable plan, confirm attribution and launch. The raw manifest stays available under "Advanced" for existing users. The report separates facts, investigation candidates and unknowns, shows coverage per evidence type, and offers JSON and self-contained HTML downloads. JSON can be checked independently with `python3 scripts/verify_evidence.py REPORT.json`.
 
 ```sh
-python3 skills/onchain-address-inspector/scripts/v3.py \
+python3 skills/chainclue/scripts/v3.py \
   --input examples/beta/aave.json \
   --objective "Review activity in the confirmed scope"
 ```
@@ -64,7 +64,7 @@ Deploy behind a managed TLS reverse proxy with the exact configured Host, no pub
 
 This runbook is documentation only. No host, DNS record, certificate or credential was created. Hosting requires explicit owner approval.
 
-1. Install Python 3.10 or newer, then `python3 -m pip install -r requirements.txt -r skills/onchain-address-inspector/requirements-abi.txt`.
+1. Install Python 3.10 or newer, then `python3 -m pip install -r requirements.txt -r skills/chainclue/requirements-abi.txt`.
 2. Generate one random token per tester locally, store only its SHA-256 digest, and deliver the token out of band. Never paste a token into a manifest, URL, report or commit.
 3. Export `CHAININQUEST_BETA_ORIGIN` and `CHAININQUEST_BETA_TOKEN_HASHES`, keep the backend bound to loopback (`python3 web/server.py --port 8080 --store /var/lib/chaininquest`), and run it under a dedicated service account with a private state volume.
 4. Terminate TLS at a managed reverse proxy, preserve the configured Host header, enforce request-size and rate limits, and scrub `Authorization` and request bodies from access logs.
@@ -113,7 +113,7 @@ The Uniswap run used watermark block 26469288 (timestamp 1795334039) verified ag
 Reproduce one window (replace the address and dates as needed):
 
 ```sh
-python3 skills/onchain-address-inspector/scripts/query.py \
+python3 skills/chainclue/scripts/query.py \
   --address 0x1F98431c8aD98523631AE4a59f267346ea31F984 \
   --chain-id 1 --rpc https://ethereum.drpc.org --investigate --days 30 \
   --total-timeout 600 --history-state /tmp/uniswap-30d.json
@@ -126,7 +126,7 @@ Reproduce the five reference comparisons from the repository root:
 ```sh
 mkdir -p artifacts
 for project in aave circle ens lido uniswap; do
-  python3 skills/onchain-address-inspector/scripts/v3.py --input "examples/beta/$project.json" > "artifacts/v4-real-$project.json" || exit
+  python3 skills/chainclue/scripts/v3.py --input "examples/beta/$project.json" > "artifacts/v4-real-$project.json" || exit
 done
 python3 scripts/reconcile_beta.py artifacts examples/beta/ethereum-26468359-drpc.json
 ```

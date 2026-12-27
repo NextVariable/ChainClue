@@ -5,9 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "skills/onchain-address-inspector/scripts")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/scripts"))
 
 from citations import digest
 from event_decoder import decimal_amount, log_fields, token_event
@@ -80,7 +78,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_cli_deduplicates_and_preserves_attribution_boundary(self):
         self.put("project.json", self.manifest)
-        package = Path(__file__).parents[1] / "skills/onchain-address-inspector/scripts/query.py"
+        package = Path(__file__).parents[1] / "skills/chainclue/scripts/query.py"
         run = subprocess.run(
             [sys.executable, str(package), "--project-file", str(self.root / "project.json")],
             capture_output=True,

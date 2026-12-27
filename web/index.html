@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ChainInquest | Investigation desk</title>
+  <title>ChainClue | AI-Native Onchain Investigation Skill</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
   <header class="masthead">
-    <div class="frame bar"><a href="/" class="brand">Chain<span>Inquest</span></a><span class="local">Closed beta · read-only chain investigation</span></div>
+    <div class="frame bar"><a href="/" class="brand">Chain<span>Clue</span></a><span class="local">Closed beta · Read-only</span></div>
   </header>
   <main class="frame">
     <section class="intro">
       <h1>Investigate a Web3 project</h1>
-      <p>Enter the contracts, confirm where the addresses come from, pick a scope, and review the plan before anything runs. Missing evidence is shown as unknown, never as zero activity.</p>
+      <p>Back every onchain finding with evidence. Confirm the contracts and time window, then review the plan. Gaps are marked as unknown.</p>
     </section>
     <div class="workspace">
       <section class="setup" aria-labelledby="setup-title">
@@ -40,7 +40,7 @@
             <textarea id="addresses" rows="4" spellcheck="false" placeholder="0x6d903f6003cca6255D85CcA4D3B5E5146dC33925"></textarea>
             <label for="source">Where do these addresses come from? <span>HTTPS source</span></label>
             <input id="source" type="url" maxlength="500" placeholder="https://docs.project.xyz/deployments" autocomplete="off">
-            <p class="hint">The report cites this page as your declared attribution source. ChainInquest verifies on-chain behavior, not legal ownership; it does not independently confirm that the project controls these addresses.</p>
+            <p class="hint">The report cites this page as your declared attribution source. ChainClue verifies on-chain behavior, not legal ownership; it does not independently confirm that the project controls these addresses.</p>
           </fieldset>
 
           <fieldset>
@@ -87,7 +87,7 @@
           <div id="planned"></div>
           <h4>Contracts and declared attribution</h4>
           <div id="contracts"></div>
-          <label class="confirm"><input type="checkbox" id="confirmed"> I declare these are the project's contracts according to the source above. I understand ChainInquest has not independently verified ownership.</label>
+          <label class="confirm"><input type="checkbox" id="confirmed"> I declare these are the project's contracts according to the source above. I understand ChainClue has not independently verified ownership.</label>
           <button type="button" id="start" disabled>Start investigation</button>
         </div>
       </section>

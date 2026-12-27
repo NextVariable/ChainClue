@@ -1,4 +1,4 @@
-# ChainInquest closed beta tester kit
+# ChainClue closed beta tester kit
 
 Use this kit for 3–5 invited testers. One facilitator, one 30–40 minute session
 per tester, and the same tasks for everyone. Internal engineering runs must not
@@ -15,7 +15,7 @@ be counted as user metrics.
 
 ## Consent and scope (read aloud)
 
-> ChainInquest runs read-only queries against public chain data for contracts
+> ChainClue runs read-only queries against public chain data for contracts
 > you specify. It does not sign transactions and does not need wallet access.
 > Contract ownership is declared by you using a public source; the tool verifies
 > on-chain code and activity, not legal ownership. Your investigation inputs and
@@ -34,7 +34,7 @@ blocked for more than two minutes; note where they stopped.
    Use the built-in Circle example only if they cannot supply a project.
 3. **Review the plan.** Ask them to read the preview and explain what will run.
    Then ask what "Declared attribution: confirmed" means. The expected answer is
-   that the requester cited a source and ChainInquest did not verify ownership.
+   that the requester cited a source and ChainClue did not verify ownership.
 4. **Run and read the result.** Ask them to start the investigation and explain
    the difference between complete, partial and unknown, and what an evidence gap
    means. Correct answers must not treat unknown as zero activity.

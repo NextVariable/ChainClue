@@ -43,6 +43,7 @@ class WebDemoTests(unittest.TestCase):
                     self.assertIn("object-src 'none'", headers["Content-Security-Policy"])
                     status, _, page = call("GET", "/")
                     self.assertIn(b"Investigate a Web3 project", page)
+                    self.assertIn(b"ChainClue | AI-Native Onchain Investigation Skill", page)
                     self.assertIn(b'id="addresses"', page)
                     self.assertIn(b'id="source"', page)
                     self.assertIn(b"not independently verified", page)

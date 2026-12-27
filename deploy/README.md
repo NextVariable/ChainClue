@@ -1,4 +1,4 @@
-# ChainInquest optional closed-beta deployment templates
+# ChainClue optional closed-beta deployment templates
 
 These templates are an optional maintainer reference. The [Codex-native delivery](../docs/codex-acceptance.md) uses the local Skill. Public deployment is outside its scope.
 

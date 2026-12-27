@@ -1,5 +1,5 @@
 [Unit]
-Description=Monthly ChainInquest retention preview
+Description=Monthly ChainClue retention preview
 
 [Timer]
 OnCalendar=monthly

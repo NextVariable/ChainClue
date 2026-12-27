@@ -12,13 +12,13 @@ from pathlib import Path
 from test_http_transport import endpoint
 from test_query import A
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "onchain-address-inspector"
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "chainclue"
 
 
 class InstalledPackageTests(unittest.TestCase):
     def run_installed(self, args):
         with tempfile.TemporaryDirectory() as directory:
-            installed = Path(directory) / "onchain-address-inspector"
+            installed = Path(directory) / "chainclue"
             shutil.copytree(SKILL, installed, ignore=shutil.ignore_patterns("__pycache__"))
             env = dict(os.environ)
             env.pop("PYTHONPATH", None)

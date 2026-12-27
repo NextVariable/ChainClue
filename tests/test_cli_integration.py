@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from test_query import Fake, q
 
-SCRIPT = pathlib.Path(__file__).parents[1] / "skills/onchain-address-inspector/scripts/query.py"
+SCRIPT = pathlib.Path(__file__).parents[1] / "skills/chainclue/scripts/query.py"
 ADDRESS = "0x" + "a" * 40
 
 

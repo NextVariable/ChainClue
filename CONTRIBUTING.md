@@ -10,7 +10,7 @@ Runtime requires only Python 3.10+. Third-party maintenance dependencies are use
 
 ```sh
 python3 -m pip install -r requirements-dev.txt
-python3 -m pip install -r skills/onchain-address-inspector/requirements-abi.txt
+python3 -m pip install -r skills/chainclue/requirements-abi.txt
 python3 scripts/check_package.py
 python3 -m ruff check .
 python3 -m ruff format --check .

@@ -7,9 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "skills/onchain-address-inspector/scripts")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/scripts"))
 
 from reconcile import reconcile
 from test_query import A, B, C, Fake, evidence, q, transaction

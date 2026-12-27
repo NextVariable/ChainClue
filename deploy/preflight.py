@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a ChainInquest closed-beta deployment before starting the service.
+"""Validate a ChainClue closed-beta deployment before starting the service.
 
 Reads configuration from the environment by default. Never prints token digests,
 tokens or file contents. Exits non-zero when a blocking check fails.

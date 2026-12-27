@@ -1,5 +1,5 @@
 [Unit]
-Description=ChainInquest retention dry run
+Description=ChainClue retention dry run
 Documentation=file:///opt/chaininquest/app/deploy/README.md
 
 [Service]

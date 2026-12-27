@@ -10,22 +10,24 @@ Inspect on-chain wallet and contract activity, including transaction outcomes, n
 
 Concentration describes which addresses directly send transactions to the target within the scanned range and their shares. It does not establish human user counts, manipulation, or commercial adoption. Testnet activity does not represent mainnet usage.
 
+原名 ChainInquest。新包路径为 `skills/chainclue`，使用 `$chainclue`。旧版已安装目录保持独立，无需删除。保留 `CHAININQUEST_*` 环境变量、旧版请求头和存储路径以兼容已有部署。
+
 ## Codex 安装与使用 / Codex installation and usage
 
-按 [README 的 Codex 快速开始](../README.md#codex-快速开始)或 [English quickstart](../README.en.md#codex-quickstart) 将完整 Skill 复制到调查工作区的 `.agents/skills/onchain-address-inspector`。如需跨工作区使用，可选择将同一完整包复制到用户目录 `$HOME/.agents/skills/onchain-address-inspector`。已有同名目录时先检查版本与本地修改。若 Codex 列出多份同名 Skill，请选择预期目录中的那一份。必要时重开会话。发现目录规则见 [Codex Skill 文档](https://developers.openai.com/codex/skills)。
+按 [README 的 Codex 快速开始](../README.md#codex-快速开始)或 [English quickstart](../README.en.md#codex-quickstart) 将完整 Skill 复制到调查工作区的 `.agents/skills/chainclue`。如需跨工作区使用，可选择将同一完整包复制到用户目录 `$HOME/.agents/skills/chainclue`。已有同名目录时先检查版本与本地修改。若 Codex 列出多份同名 Skill，请选择预期目录中的那一份。必要时重开会话。发现目录规则见 [Codex Skill 文档](https://developers.openai.com/codex/skills)。
 
-Install the complete Skill into the investigation workspace using either quickstart above. To use it across workspaces, copy the same package to `$HOME/.agents/skills/onchain-address-inspector`. Inspect an existing installation before updating it. If Codex lists multiple Skills with the same name, select the copy from the intended directory. Restart the session if it does not appear.
+Install the complete Skill into the investigation workspace using either quickstart above. To use it across workspaces, copy the same package to `$HOME/.agents/skills/chainclue`. Inspect an existing installation before updating it. If Codex lists multiple Skills with the same name, select the copy from the intended directory. Restart the session if it does not appear.
 
-在 Codex 中使用 `$onchain-address-inspector` 提出自然语言调查任务。项目级请求应附网络、合约地址、确认来源和区块或时间范围。宿主生成参数并调用本地脚本，项目调查结果按交易、事件及回执分别报告覆盖。默认流程无需独立模型 API。真实宿主证据见 [Codex 验收](codex-acceptance.md)。
+在 Codex 中使用 `$chainclue` 提出自然语言调查任务。项目级请求应附网络、合约地址、确认来源和区块或时间范围。宿主生成参数并调用本地脚本，项目调查结果按交易、事件及回执分别报告覆盖。默认流程无需独立模型 API。真实宿主证据见 [Codex 验收](codex-acceptance.md)。
 
-Invoke `$onchain-address-inspector` in Codex with a natural-language request. For a project investigation, include the network, contract address, attribution source, and block or time window. The host builds arguments and runs the local scripts. Project reports distinguish transaction, event, and receipt coverage. The default workflow requires no separate model API.
+Invoke `$chainclue` in Codex with a natural-language request. For a project investigation, include the network, contract address, attribution source, and block or time window. The host builds arguments and runs the local scripts. Project reports distinguish transaction, event, and receipt coverage. The default workflow requires no separate model API.
 
 ## 项目调查 / Project investigation
 
 从仓库根目录运行。示例请求见[合约、来源及范围](../examples/compound-activity.json)。核查其他项目时，先确认用户提供的合约清单与归属来源。用同一个任务 ID 查看证据或继续补查。
 
 ```sh
-skill=skills/onchain-address-inspector/scripts
+skill=skills/chainclue/scripts
 python3 "$skill/v3.py" --input examples/compound-activity.json --brief
 python3 "$skill/v3.py" --show JOB_ID --brief
 python3 "$skill/v3.py" --show JOB_ID
@@ -38,7 +40,7 @@ The summary retains scope, per-stream coverage and example references. Inspect t
 ## Reconcile
 
 ```sh
-python3 skills/onchain-address-inspector/scripts/reconcile.py first.json second.json
+python3 skills/chainclue/scripts/reconcile.py first.json second.json
 ```
 
 仅适用于同一 Monad 测试网地址的可信 1.7 扫描导出，每份至多 16 MiB，合计至多 64 MiB。核对每份覆盖、原有指标、区块头、相邻父哈希、重叠区块内交易集合及逐笔内容。并集必须连续。不能用截图、汇总数或项目调查报告替代原始扫描。工具不访问网络，也无法独立证明导出的真实性或当前链头。
@@ -56,7 +58,7 @@ Only trusted, complete Monad Testnet 1.7 exports for a single address are accept
 You can also run the CLI. The generic address below demonstrates arguments; replace it with your target. No activity is assumed for this example.
 
 ```sh
-python3 skills/onchain-address-inspector/scripts/query.py \
+python3 skills/chainclue/scripts/query.py \
   --address 0x000000000000000000000000000000000000dEaD \
   --recent-blocks 100 --progress
 ```
@@ -87,14 +89,14 @@ Pass credential-bearing endpoints through `MONAD_TESTNET_RPC`. Results, progress
 
 Check `coverage.complete`, `coverage.chain_consistent`, `errors`, failed blocks, and missing receipts first. `metrics=null` means a reliable aggregate is unavailable, not zero activity. Partial metrics describe only retrieved samples; unknown receipt status is not a failed transaction. Transactions retain traceable records, with amounts represented as string wei and 18-decimal MON values.
 
-`caller_ranking` 的分母是所有直接 to 目标的顶层交易，包括失败、未知状态和普通转入。非空 input 子集另行列出，不等于有效函数调用或真实用户。交易链接是供核对的入口，生成链接本身不代表已打开浏览器核验。完整口径见 [官方来源与统计边界](../skills/onchain-address-inspector/references/sources-and-scope.md)，运行和输出字段见 [运行与结果解释](../skills/onchain-address-inspector/references/running-and-output.md)。
+`caller_ranking` 的分母是所有直接 to 目标的顶层交易，包括失败、未知状态和普通转入。非空 input 子集另行列出，不等于有效函数调用或真实用户。交易链接是供核对的入口，生成链接本身不代表已打开浏览器核验。完整口径见 [官方来源与统计边界](../skills/chainclue/references/sources-and-scope.md)，运行和输出字段见 [运行与结果解释](../skills/chainclue/references/running-and-output.md)。
 
 The `caller_ranking` denominator includes every retrieved top-level transaction directly sent to the target, including failed, unknown, and ordinary transfers. Nonempty input is reported separately and does not establish a valid function call or a human user. Explorer links are verification entrypoints, not proof of browser inspection. See the linked scope and runtime references for full definitions.
 
 ## 调查报告 / Investigation reports
 
 ```sh
-python3 skills/onchain-address-inspector/scripts/query.py \
+python3 skills/chainclue/scripts/query.py \
   --address 0x000000000000000000000000000000000000dEaD \
   --days 7 --total-timeout 120 --progress
 ```
@@ -103,9 +105,9 @@ python3 skills/onchain-address-inspector/scripts/query.py \
 
 Use `--days 30` or an explicit pair of timestamps with offsets. For block ranges, opt in with `--investigate`. On Ethereum Mainnet, a credential-free Routescan Etherscan-compatible route is used when a local history snapshot is not configured. A result is complete only when the `getblockreward` watermark matches the RPC header and every page was exhausted. Base and Monad long ranges require an Etherscan key or an operator snapshot; otherwise coverage is unknown, never zero. Index pages and log chunks are checkpointed through `--history-state` for resume. Logs still come from RPC and are reconciled with receipts.
 
-[调查报告字段、ABI 清单和统计口径 / Report fields, ABI manifest and definitions](../skills/onchain-address-inspector/references/investigation.md).
+[调查报告字段、ABI 清单和统计口径 / Report fields, ABI manifest and definitions](../skills/chainclue/references/investigation.md).
 
-用[项目清单](../skills/onchain-address-inspector/references/project.md)和 `--project-file` 在本地聚合同范围、同结束区块哈希的 V2.1 地址报告。
+用[项目清单](../skills/chainclue/references/project.md)和 `--project-file` 在本地聚合同范围、同结束区块哈希的 V2.1 地址报告。
 
 ## 验证与开发 / Validation and development
 
@@ -124,7 +126,7 @@ See [validation records](testing.md) for live results and coverage, and [contrib
 ## 项目结构 / Project structure
 
 ```text
-skills/onchain-address-inspector/  可复制安装的完整 Skill / Installable Skill
+skills/chainclue/  可复制安装的完整 Skill / Installable Skill
   SKILL.md                  发现信息和核心指引 / Discovery and instructions
   scripts/                  查询、RPC、传输和指标计算 / Runtime modules
   references/               按需加载的参数与统计口径 / On-demand references

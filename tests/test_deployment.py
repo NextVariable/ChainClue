@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "web"))
-sys.path.insert(0, str(ROOT / "skills/onchain-address-inspector/scripts"))
+sys.path.insert(0, str(ROOT / "skills/chainclue/scripts"))
 
 from access import Access  # noqa: E402
 from evidence import QueryError  # noqa: E402

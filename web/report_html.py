@@ -168,7 +168,7 @@ def render(result):
     fragments = [
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>ChainInquest investigation</title></head><body><main>",
+        "<title>ChainClue investigation</title></head><body><main>",
         f"<h1>{text(result.get('project', 'Investigation'))}</h1>",
         f"<p>Investigation {text(result.get('id', ''))}. Goal: {text(result.get('goal', ''))}. "
         f"Coverage: {text('complete for the stated scope' if complete else 'partial or unknown')}.</p>",
@@ -191,7 +191,7 @@ def render(result):
             contract_rows(result),
         ),
         "<p>Attribution is declared by the investigation requester using the cited public sources. "
-        "ChainInquest verifies on-chain code and activity, not legal or organizational ownership.</p>",
+        "ChainClue verifies on-chain code and activity, not legal or organizational ownership.</p>",
         "<h2>Established facts</h2>",
         table(
             ["Chain", "Scope", "Transactions", "Events", "Coverage", "Proof references"],

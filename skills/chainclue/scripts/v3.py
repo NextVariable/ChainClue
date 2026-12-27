@@ -1,4 +1,4 @@
-"""Run a curated ChainInquest project investigation and save checkpoints."""
+"""Run a curated ChainClue project investigation and save checkpoints."""
 
 import argparse
 import datetime as dt

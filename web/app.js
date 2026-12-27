@@ -618,7 +618,7 @@ async function download(kind) {
   const url = URL.createObjectURL(await response.blob());
   const link = node("a");
   link.href = url;
-  link.download = "chaininquest-" + currentJob + "." + kind;
+  link.download = "chainclue-" + currentJob + "." + kind;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

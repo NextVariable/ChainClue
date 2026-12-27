@@ -1,4 +1,0 @@
-interface:
-  display_name: "ChainInquest"
-  short_description: "核查项目链上活跃度、发起地址集中度和证据缺口"
-  default_prompt: "使用 $onchain-address-inspector 核查这个项目的链上活动，列出可复核的证据和仍然未知的部分。"
