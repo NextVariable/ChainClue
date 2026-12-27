@@ -20,7 +20,34 @@ Install the complete Skill into the investigation workspace using either quickst
 
 Invoke `$onchain-address-inspector` in Codex with a natural-language request. For a project investigation, include the network, contract address, attribution source, and block or time window. The host builds arguments and runs the local scripts. Project reports distinguish transaction, event, and receipt coverage. The default workflow requires no separate model API.
 
-## 直接 CLI / Direct CLI
+## 项目调查 / Project investigation
+
+从仓库根目录运行。示例请求见[合约、来源及范围](../examples/compound-activity.json)。核查其他项目时，先确认用户提供的合约清单与归属来源。用同一个任务 ID 查看证据或继续补查。
+
+```sh
+skill=skills/onchain-address-inspector/scripts
+python3 "$skill/v3.py" --input examples/compound-activity.json --brief
+python3 "$skill/v3.py" --show JOB_ID --brief
+python3 "$skill/v3.py" --show JOB_ID
+```
+
+`--show` 只读取本地任务。只有 `--resume JOB_ID` 会续查。自定义存储位置时始终传入同一个 `--store STORE`。详见[项目入口](v3.md)。
+
+The summary retains scope, per-stream coverage and example references. Inspect the full record with `--show`. Only `--resume` retries a saved job. The full report keeps evidence and calculation references for each chain.
+
+## Reconcile
+
+```sh
+python3 skills/onchain-address-inspector/scripts/reconcile.py first.json second.json
+```
+
+仅适用于同一 Monad 测试网地址的可信 1.7 扫描导出，每份至多 16 MiB，合计至多 64 MiB。核对每份覆盖、原有指标、区块头、相邻父哈希、重叠区块内交易集合及逐笔内容。并集必须连续。不能用截图、汇总数或项目调查报告替代原始扫描。工具不访问网络，也无法独立证明导出的真实性或当前链头。
+
+Only trusted, complete Monad Testnet 1.7 exports for a single address are accepted. For a contiguous union, successful top-level native values are reported in decimal wei strings. Self-transfers appear in both gross directions and cancel from external net. No gas or token logs are included. A disagreement, missing interval or unresolved status returns exit 2 with null totals. Inspect the reason and block when available before requesting a fresh scan.
+
+[合成回归案例](../tests/test_reconcile.py)使用区块 101–160 和 151–220。去掉两条重复记录，成功交易流入 36、流出 11，其中自转 3，外部流入 33、流出 8，净额 +25 wei。区块 155 哈希冲突时，金额留空。该示例只验证计算规则。
+
+## 单地址 CLI / Address CLI
 
 以下命令从仓库根目录运行。 Run the following command from the repository root.
 
@@ -72,9 +99,9 @@ python3 skills/onchain-address-inspector/scripts/query.py \
   --days 7 --total-timeout 120 --progress
 ```
 
-可用 `--days 30` 或一对带时区的 `--from-time`、`--to-time`。仅查区块时加 `--investigate` 可获得同样的报告结构。以太坊主网未配置 `ETHERSCAN_API_KEY` 时，默认使用免密的 Routescan Etherscan 兼容接口；只有 `getblockreward` 水位与 RPC 区块头一致且全部分页完成时，结果才标记为完整。Base 与 Monad 的长范围需要 Etherscan 密钥或运营方快照，否则覆盖状态为未知，不会显示为零活动。索引分页与日志分段会写入 `--history-state`，可用同一状态文件断点续跑。事件仍由 RPC 查询和回执核对。
+可用 `--days 30` 或一对带时区的 `--from-time`、`--to-time`。仅查区块时加 `--investigate` 可获得同样的报告结构。以太坊主网未配置本地历史快照时，默认使用免密的 Routescan Etherscan 兼容接口；只有 `getblockreward` 水位与 RPC 区块头一致且全部分页完成时，结果才标记为完整。Base 与 Monad 的长范围需要 Etherscan 密钥或运营方快照，否则覆盖状态为未知，不会显示为零活动。索引分页与日志分段会写入 `--history-state`，可用同一状态文件断点续跑。事件仍由 RPC 查询和回执核对。
 
-Use `--days 30` or an explicit pair of timestamps with offsets. For block ranges, opt in with `--investigate`. On Ethereum Mainnet, a credential-free Routescan Etherscan-compatible route is used when `ETHERSCAN_API_KEY` is not configured. A result is complete only when the `getblockreward` watermark matches the RPC header and every page was exhausted. Base and Monad long ranges require an Etherscan key or an operator snapshot; otherwise coverage is unknown, never zero. Index pages and log chunks are checkpointed through `--history-state` for resume. Logs still come from RPC and are reconciled with receipts.
+Use `--days 30` or an explicit pair of timestamps with offsets. For block ranges, opt in with `--investigate`. On Ethereum Mainnet, a credential-free Routescan Etherscan-compatible route is used when a local history snapshot is not configured. A result is complete only when the `getblockreward` watermark matches the RPC header and every page was exhausted. Base and Monad long ranges require an Etherscan key or an operator snapshot; otherwise coverage is unknown, never zero. Index pages and log chunks are checkpointed through `--history-state` for resume. Logs still come from RPC and are reconciled with receipts.
 
 [调查报告字段、ABI 清单和统计口径 / Report fields, ABI manifest and definitions](../skills/onchain-address-inspector/references/investigation.md).
 

@@ -1,14 +1,20 @@
 # ChainInquest
 
-**A read-only Codex Skill for checking on-chain activity, transaction evidence and coverage.**
+**What evidence supports a project's on-chain activity claims?**
 
-[中文](README.md) · [Usage guide](docs/usage.md) · [Codex host acceptance](docs/codex-acceptance.md)
+[中文](README.md) · [Install](#codex-quickstart) · [Project requests](skills/onchain-address-inspector/references/project.md) · [Host acceptance](docs/codex-acceptance.md) · [![CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
 
-[![CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
+A read-only Codex Skill for Web3 researchers and developers. Supply confirmed contracts and a window. Codex interprets the question. Local scripts check transactions, logs and receipts on each chain, measure repeat senders and retain evidence behind the summary.
 
-ChainInquest is a read-only investigation Skill for Codex. Codex interprets the natural-language objective and decides how to investigate. ChainInquest validates scope, queries chain data, checks evidence, computes metrics, and generates traceable reports within explicit budgets. Project investigations also support persisted state and resumption.
+### What belongs in the report?
 
-Single-address checks target Monad Testnet. Project investigations can query Monad Testnet, Base Mainnet, and Ethereum Mainnet using a confirmed contract manifest. The base runtime requires Python 3.10+, with optional curl transport. No wallet connection or separate model API is required.
+| Historical host case | Observed | Unknown |
+| --- | --- | --- |
+| Monad Testnet USDC | All 12 blocks scanned, zero matching top-level transactions | Activity outside that window |
+| Ethereum Compound Timelock | 2 successful top-level transactions and 31 receipt-matched logs observed over a rolling 30-day request | 9 unchecked logs and 6 seconds of missing coverage prevent a full-window total |
+| Base USDC | Chain confirmed, range resolution timed out | Transactions, events and receipts remain unknown |
+
+See [historical evidence](docs/codex-acceptance.md). Each case covers only the named contracts and window. Sender addresses cannot establish human user counts.
 
 ## Codex quickstart
 
@@ -26,28 +32,32 @@ fi
 cd chaininquest-workspace
 ```
 
-Open `chaininquest-workspace` in Codex, select the workspace copy of `$onchain-address-inspector`, and ask in natural language:
+Open the workspace in Codex and use the installed Skill.
 
 ```text
-Use $onchain-address-inspector to inspect the Monad Testnet USDC contract
-0x534b2f3a21130d7a60830c2df862319e593943a3 over the latest 12 blocks.
-Explain top-level transaction counts, receipt outcomes, direct-caller concentration,
-coverage, and verifiable evidence.
+Use $onchain-address-inspector for the latest 4 blocks of Compound V2 Timelock on Ethereum.
+I confirm this scope only: 0x6d903f6003cca6255d85cca4d3b5e5146dc33925
+Source https://docs.compound.finance/v2/ . Budget 60 seconds.
+How many transactions succeeded? How concentrated were direct senders?
+Show the evidence and separate transaction, log and receipt coverage.
 ```
 
-For a project investigation, provide confirmed networks, contract addresses, sources, and a time range. Ask Codex to report transaction, event, and receipt coverage separately. **ChainInquest** is the display name and `$onchain-address-inspector` remains the invocation name. See the [usage guide](docs/usage.md) and [Codex Skill documentation](https://developers.openai.com/codex/skills).
+Or run from the repository root with Python 3.10+ on macOS or Linux. No wallet or separate model API key is required.
 
-## Acceptance and scope
+```sh
+skill=skills/onchain-address-inspector/scripts
+python3 "$skill/v3.py" --input examples/compound-activity.json --brief
+# Substitute the returned ID to inspect stored evidence offline
+python3 "$skill/v3.py" --show JOB_ID
+```
 
-Three live Codex host cases passed, establishing **`CODEX_NATIVE_READY`**. The host discovered the Skill, ran the installed package, and interpreted the evidence. **Complete 30-day historical coverage depends on the index, RPC, and query budget.** Both Compound windows in this acceptance run had gaps. Verified samples describe the records received. Unknown activity cannot be counted as zero, and address counts cannot establish human user counts. See the [public acceptance record](docs/codex-acceptance.md).
+## Choose a workflow
 
-## Optional components
+- Explain existing reports directly without contacting a provider.
+- [Reconcile overlapping scans](docs/usage.md#reconcile) for one Monad Testnet address offline.
+- [Investigate confirmed contracts](docs/v3.md) on Ethereum, Base and Monad Testnet using [a multi-chain request](examples/circle-multichain.json).
+- [Scan a Monad Testnet address](docs/usage.md) or [aggregate local investigations](skills/onchain-address-inspector/references/project.md).
 
-- The [local Web demo](docs/v4-beta.md#run-locally) runs on loopback and is independent of the Codex installation.
-- [Closed-beta deployment templates](deploy/README.md) are retained as a maintainer reference.
+Index freshness, RPC availability and budgets limit coverage. Inspect gaps even on exit 2. This Skill covers top-level transactions and selected logs. Internal traces, identity attribution, investment advice and risk scoring are outside its scope.
 
-Explain existing reports directly. Use the bundled local tools to save and resume longer investigations. MCP servers, integration with standard ChatGPT conversations, and public deployment are outside the delivery scope.
-
-## Maintenance
-
-[Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT](LICENSE)

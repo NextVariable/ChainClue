@@ -1,14 +1,20 @@
-# ChainInquest
+# ChainInquest · 链上活动核查
 
-**在 Codex 里只读核对链上活动、交易证据和数据覆盖范围。**
+**项目说链上很活跃。哪些合约有记录？多少交易成功了？是不是同一批地址在反复交互？**
 
-[English](README.en.md) · [完整使用说明](docs/usage.md) · [Codex 宿主验收](docs/codex-acceptance.md)
+[English](README.en.md) · [安装](#codex-快速开始) · [项目请求](skills/onchain-address-inspector/references/project.md) · [历史实测](docs/codex-acceptance.md) · [![CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
 
-[![CI](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/ChainInquest/actions/workflows/ci.yml)
+ChainInquest 是面向 Web3 研究者和开发者的只读 Codex Skill。给出已确认的合约和时间窗，Codex 负责理解问题，随包脚本逐链核对交易、事件及回执。先看结论和缺口，需要复核时再回到具体记录。
 
-ChainInquest 是面向 Codex 的只读链上调查 Skill。Codex 理解自然语言目标并决定如何调查。ChainInquest 校验调查范围、查询链上数据、核对证据、计算指标，并在预算内生成可追溯的报告。项目任务支持持久化和恢复。
+## 哪些结论可以写进研究报告？
 
-单地址入口支持 Monad 测试网。项目调查可按已确认合约清单查询 Monad 测试网、Base 主网和 Ethereum 主网。基础运行需要 Python 3.10+，可选用 curl。无需连接钱包或配置独立模型 API。
+| 历史宿主验收 | 可以确认 | 仍然未知 |
+| --- | --- | --- |
+| Monad 测试网 · USDC | 12 个区块全部查完，匹配的顶层交易为 0 | 这段范围之外的活动 |
+| Ethereum · Compound Timelock | 滚动 30 天内核到 2 笔成功顶层交易、31 条与回执匹配的日志 | 9 条日志未查完，末尾 6 秒缺覆盖，整窗总数未知 |
+| Base · USDC | 确认网络后，解析范围超时 | 交易、事件及回执均未知，不能填 0 |
+
+以上是[历史样本](docs/codex-acceptance.md)，只针对指定合约和窗口。直接发起地址可能重复，地址数不等于用户数。
 
 ## Codex 快速开始
 
@@ -26,27 +32,34 @@ fi
 cd chaininquest-workspace
 ```
 
-用 Codex 打开 `chaininquest-workspace`，选择工作区安装的 `$onchain-address-inspector`，然后发送自然语言任务：
+用 Codex 打开工作区，调用名保留 `$onchain-address-inspector`。例如：
 
 ```text
-使用 $onchain-address-inspector 核查 Monad 测试网 USDC 合约
-0x534b2f3a21130d7a60830c2df862319e593943a3 最近 12 个区块的活动。
-说明顶层交易数量、回执状态、直接发起地址集中度、覆盖范围和可复核证据。
+使用 $onchain-address-inspector 核查 Ethereum 主网 Compound V2 Timelock 最近 4 块。
+我确认本次仅查 0x6d903f6003cca6255d85cca4d3b5e5146dc33925，
+来源 https://docs.compound.finance/v2/ 。预算 60 秒。
+有几笔成功交易？直接发起地址是否集中？分别说明交易、事件、回执的覆盖，并给出核对依据。
 ```
 
-调查项目时，提供已确认的链、合约地址、来源和时间范围。请让 Codex 分别报告顶层交易、事件及回执的覆盖。显示名为 **ChainInquest**，Skill 调用名保留 `$onchain-address-inspector`。详细目录规则和直接 CLI 用法见[使用说明](docs/usage.md)与 [Codex Skill 文档](https://developers.openai.com/codex/skills)。
+在仓库根目录也可直接使用以下入口。Python 3.10+，项目任务使用 macOS 或 Linux。无需钱包或独立模型密钥。
 
-## 验收与边界
+```sh
+skill=skills/onchain-address-inspector/scripts
+# 新调查。保留完整记录，只打印摘要
+python3 "$skill/v3.py" --input examples/compound-activity.json --brief
+# 用输出中的 ID 替换 JOB_ID，离线查看完整证据
+python3 "$skill/v3.py" --show JOB_ID
+```
 
-三项真实 Codex 宿主验收通过，状态为 **`CODEX_NATIVE_READY`**。这证明宿主能发现 Skill、调用安装包并解释证据。**真实 30 天历史覆盖仍取决于索引、RPC 和预算**。此次 Compound 滚动和固定历史查询都留下覆盖缺口。已核验样本仅描述实际取得的记录，未知活动不能计为零。交易发起地址也不能换算为真人用户。详见[公开验收记录](docs/codex-acceptance.md)。
+## 按任务选择
 
-## 可选组件
+| 需求 | 入口 |
+| --- | --- |
+| 解读已有报告 | 直接交给 Skill，默认不联网 |
+| 同一地址多份扫描去重、核算净额 | [离线核算](docs/usage.md#reconcile) · Monad 测试网 1.7 导出 |
+| 查项目或主网合约 | [项目调查](docs/v3.md) · Ethereum、Base 主网及 Monad 测试网 · [多链示例](examples/circle-multichain.json) |
+| 查 Monad 测试网单地址 | [地址查询与时间窗](docs/usage.md) · [本地项目聚合](skills/onchain-address-inspector/references/project.md) |
 
-- [本地 Web 演示](docs/v4-beta.md#run-locally)可在回环地址试用，独立于 Codex 安装。
-- [封闭测试部署模板](deploy/README.md)保留供维护者参考。
+覆盖取决于索引水位、RPC 和预算。退出码 2 时仍要读缺口。仅核查顶层交易及指定日志，不做内部调用追踪、身份归因、风险评级或投资判断。
 
-只问已有报告的字段含义时，直接解释原始范围和缺口。需要多次调查时，可使用随附的本地工具保存和恢复进度。MCP Server、普通 ChatGPT 对话接入和公网部署均不属于本次交付。
-
-## 维护
-
-[架构](docs/architecture.md) · [测试记录](docs/testing.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+[文档索引](docs/README.md) · [贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [MIT](LICENSE)

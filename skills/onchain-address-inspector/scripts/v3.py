@@ -13,7 +13,7 @@ from corroboration import corroborate
 from evidence import QueryError, quantity
 from investigation import investigate
 from jobs import JobStore, checkpoint, write
-from project import contracts, investigate_project, load_json, parse_time
+from project import contracts, deployed, investigate_project, load_json, parse_time
 from query import parser, validate
 from relationships import enrich
 from rpc_client import Client
@@ -151,6 +151,123 @@ def plan_objective(request, objective):
     return plan
 
 
+def stream_coverage(result):
+    """An empty stream needs its own coverage, even if another stream has rows."""
+    contracts = [
+        c
+        for d in result["report"]["deployments"]
+        for c in d["contracts"]
+        if c["attribution"]["status"] == "confirmed"
+    ]
+    gaps = result["coverage"]["gaps"]
+    common = (
+        bool(contracts)
+        and not result["errors"]
+        and all(
+            gap["reason"] in {"partial_address_report", "cross_report_conflict"} for gap in gaps
+        )
+    )
+    streams = {}
+    for group in ("transactions", "events", "receipts"):
+        streams[group] = (
+            common
+            and all(c["included"] and c["coverage"][group]["complete"] is True for c in contracts)
+            and not any(gap.get("group") == group for gap in gaps)
+        )
+    streams["receipts"] &= streams["transactions"]
+    return streams
+
+
+def activity_summary(contracts, txs, callers):
+    members = {c["address"]: c for c in contracts if c["attribution"]["status"] == "confirmed"}
+    direct = [
+        t
+        for t in txs
+        if t["to"] in members and deployed(members[t["to"]], t["block"], parse_time(t["timestamp"]))
+    ]
+    successful = [t for t in direct if t["status"] == "success"]
+    top = callers[0] if callers else None
+    return {
+        "attempts": len(direct),
+        "distinct_senders": len(callers),
+        "repeat_senders": sum(c["count"] > 1 for c in callers),
+        "top": top,
+        "tied_for_first": sum(c["count"] == top["count"] for c in callers),
+        "top_example": next(
+            (t["evidence_ref"] for t in direct if t["from"] == top["address"]), None
+        ),
+        "observed_successes": len(successful),
+        "successful_senders": len({t["from"] for t in successful}),
+    }
+
+
+def chain_brief(result, goal):
+    report = result["report"]
+    streams = stream_coverage(result)
+    metrics = report["deterministic_metrics"]
+    available = metrics is not None and result.get("analysis") is not None
+    contracts = [c for d in report["deployments"] for c in d["contracts"]]
+    brief = {
+        "network": report["data_sources"]["network"],
+        "range": report["resolved_range"],
+        "included_contracts": [c["address"] for c in contracts if c["included"]],
+        "excluded_contracts": [c["address"] for c in contracts if not c["included"]],
+        "coverage_complete": streams,
+        "gaps": result["coverage"]["gaps"],
+        "stream_gaps": {
+            group: sorted(
+                {
+                    gap.get("reason", "unspecified")
+                    for c in contracts
+                    if c["included"]
+                    for gap in c["coverage"][group].get("gaps", [])
+                }
+            )[:5]
+            for group, complete in streams.items()
+            if not complete
+        },
+        "cross_check": result["cross_check"]["status"],
+        "transactions": None,
+        "events": None,
+    }
+    if not available:
+        return brief
+    for group in ("transactions", "events"):
+        if metrics[group] or streams[group]:
+            brief[group] = metrics[group]
+    txs = report["on_chain_evidence"]["transactions"]
+    events = report["on_chain_evidence"]["events"]
+    if brief["transactions"] is not None:
+        brief["observed_status"] = metrics["status"]
+        if goal in ("activity", "overview"):
+            brief["direct_to"] = activity_summary(contracts, txs, metrics["direct_initiators"])
+        if goal in ("flows", "overview"):
+            amounts = metrics["successful_native_value_wei"]
+            brief["native_symbol"] = report["data_sources"]["native_symbol"]
+            brief["observed_successful_wei"] = (
+                {**amounts, "net_external": str(int(amounts["in"]) - int(amounts["out"]))}
+                if metrics["status"]["success"] or streams["receipts"]
+                else None
+            )
+    brief["examples"] = [
+        {
+            "ref": row["evidence_ref"],
+            "url": report["evidence_index"][row["evidence_ref"]]["explorer_url"],
+        }
+        for row in txs[:1] + events[:1]
+    ]
+    return brief
+
+
+def brief_result(saved):
+    """Project a saved investigation without reopening any data provider."""
+    return {
+        **{k: saved[k] for k in ("id", "project", "goal", "complete", "issues")},
+        "scope": "Confirmed contracts only. Incomplete streams show samples. Null means unknown. Senders are addresses, not users.",
+        "chains": {k: chain_brief(v, saved["goal"]) for k, v in saved["chains"].items()},
+    }
+
+
 def conclusions(chains, issues):
     facts, inferences, unknown = [], [], []
     for chain_id, result in chains.items():
@@ -158,10 +275,12 @@ def conclusions(chains, issues):
         metrics = report["deterministic_metrics"]
         if metrics and result.get("analysis") is not None:
             complete = result["coverage"]["complete"]
-            observed_zero = not (
-                report["calculation"]["transaction_refs"] or report["calculation"]["event_refs"]
-            )
-            if observed_zero and not complete:
+            streams = stream_coverage(result)
+            counts = {
+                key: metrics[key] if metrics[key] or streams[key] else None
+                for key in ("transactions", "events")
+            }
+            if all(count is None for count in counts.values()):
                 unknown.append(
                     {
                         "chain_id": chain_id,
@@ -175,8 +294,8 @@ def conclusions(chains, issues):
                     {
                         "chain_id": chain_id,
                         "scope": "observed_evidence",
-                        "transactions": metrics["transactions"],
-                        "events": metrics["events"],
+                        **counts,
+                        "stream_complete": streams,
                         "proof": report["calculation"]["transaction_refs"]
                         + report["calculation"]["event_refs"],
                         "coverage_complete": complete,
@@ -445,10 +564,24 @@ def main(argv=None):
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--input")
     mode.add_argument("--resume")
+    mode.add_argument("--show", help="Read a saved job offline without resuming")
+    p.add_argument(
+        "--brief",
+        action="store_true",
+        help="Print a concise view and retain full evidence in the job",
+    )
     p.add_argument("--objective", help="Classify a natural-language investigation goal")
     args = p.parse_args(argv)
     try:
+        if args.show and not Path(args.store).is_dir():
+            raise QueryError("No saved investigation store", "invalid_job")
         store = JobStore(args.store)
+        if args.show:
+            if args.objective:
+                raise QueryError("A saved job is read-only", "invalid_plan")
+            saved = store.result(args.show)
+            print(json.dumps(brief_result(saved) if args.brief else saved, indent=2))
+            return 0 if saved["complete"] else 2
         if args.resume:
             if args.objective:
                 raise QueryError(
@@ -465,9 +598,23 @@ def main(argv=None):
             job_id = store.create(plan)
         print(f"Investigation {job_id}", file=sys.stderr)
         state = run(store, job_id)
-        print(json.dumps(store.result(job_id) if state["result_ready"] else state, indent=2))
+        saved = store.result(job_id) if state["result_ready"] else state
+        print(
+            json.dumps(
+                brief_result(saved) if args.brief and state["result_ready"] else saved, indent=2
+            )
+        )
         return 0 if state["status"] == "complete" else 2
-    except (OSError, ValueError, TypeError, RecursionError, QueryError) as error:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        KeyError,
+        IndexError,
+        RecursionError,
+        QueryError,
+    ) as error:
         print(
             json.dumps(
                 {"status": "failed", "category": getattr(error, "category", "invalid_input")}

@@ -1,8 +1,8 @@
 # 贡献与验证 / Contributing and validation
 
-变更应保留有限区块、只读测试网和证据边界。指标从完整校验后的字段计算，失败/未知/漏查分别记录；修复应先有可复现输入，再添加验证结果。不要用fixture冒充真实查询、覆盖失败记录、提交凭证，或为了通过测试取消TLS校验和完整性判断。
+变更应保留有限范围、多链只读和证据边界。指标从完整校验后的字段计算，失败/未知/漏查分别记录；修复应先有可复现输入，再添加验证结果。不要用fixture冒充真实查询、覆盖失败记录、提交凭证，或为了通过测试取消TLS校验和完整性判断。
 
-Preserve bounded ranges, read-only testnet access, and evidence boundaries. Calculate metrics from validated fields and distinguish failed, unknown, and missing records. Reproduce a defect before adding verification. Do not present fixtures as live queries, overwrite failure evidence, commit credentials, or disable TLS and integrity checks to pass tests.
+Preserve bounded ranges, read-only network access, and evidence boundaries. Calculate metrics from validated fields and distinguish failed, unknown, and missing records. Reproduce a defect before adding verification. Do not present fixtures as live queries, overwrite failure evidence, commit credentials, or disable TLS and integrity checks to pass tests.
 
 运行环境只需Python3.10+；维护检查的第三方依赖仅用于开发和CI：
 
@@ -10,6 +10,7 @@ Runtime requires only Python 3.10+. Third-party maintenance dependencies are use
 
 ```sh
 python3 -m pip install -r requirements-dev.txt
+python3 -m pip install -r skills/onchain-address-inspector/requirements-abi.txt
 python3 scripts/check_package.py
 python3 -m ruff check .
 python3 -m ruff format --check .
