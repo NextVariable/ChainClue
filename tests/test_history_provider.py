@@ -8,9 +8,7 @@ import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "skills/onchain-address-inspector/scripts")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/scripts"))
 
 from adapters import RpcAdapter
 from event_decoder import TRANSFER

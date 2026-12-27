@@ -1,4 +1,4 @@
-"""Serve the single-operator ChainInquest demo over loopback."""
+"""Serve the single-operator ChainClue demo over loopback."""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "skills/onchain-address-inspector/scripts"))
+sys.path.insert(0, str(ROOT / "skills/chainclue/scripts"))
 sys.path.insert(0, str(ROOT / "web"))
 
 import feedback  # noqa: E402
@@ -199,9 +199,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(
                         render(result),
                         content_type="text/html; charset=utf-8",
-                        attachment=f"chaininquest-{match[1]}.html",
+                        attachment=f"chainclue-{match[1]}.html",
                     )
-                return self.send(result, attachment=f"chaininquest-{match[1]}.json")
+                return self.send(result, attachment=f"chainclue-{match[1]}.json")
             if match and match[2] is None:
                 return self.send(store.state(match[1]))
             return self.send({"error": "not_found"}, 404)
@@ -289,7 +289,7 @@ def main():
         credentials=os.environ.get("CHAININQUEST_BETA_TOKEN_HASHES"),
     )
     with server(demo, args.port) as app:
-        print(f"ChainInquest is listening on http://127.0.0.1:{app.server_address[1]}", flush=True)
+        print(f"ChainClue is listening on http://127.0.0.1:{app.server_address[1]}", flush=True)
         try:
             app.serve_forever()
         except KeyboardInterrupt:

@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "skills" / "onchain-address-inspector"
+SKILL = ROOT / "skills" / "chainclue"
 
 
 def check_package():

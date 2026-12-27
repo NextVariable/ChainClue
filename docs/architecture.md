@@ -10,9 +10,9 @@ Codex 负责理解目标。安装包按任务读取已有报告、离线核算�
 | `query.py --project-file` | Same-snapshot Monad Testnet investigations | Offline |
 | `reconcile.py` | Contiguous 1.7 scan exports for one Monad Testnet address | Offline |
 
-`skills/onchain-address-inspector/` 是完整安装单元。`SKILL.md` 提供发现信息与核心工作流，`scripts/` 包含运行代码，`references/` 按需解释参数和统计口径，`agents/` 提供 Codex 界面元数据。测试、维护工具和使用文档位于安装包外；个人查询记录不随仓库分发。
+`skills/chainclue/` 是完整安装单元。`SKILL.md` 提供发现信息与核心工作流，`scripts/` 包含运行代码，`references/` 按需解释参数和统计口径，`agents/` 提供 Codex 界面元数据。测试、维护工具和使用文档位于安装包外；个人查询记录不随仓库分发。
 
-`skills/onchain-address-inspector/` is the complete installation unit. `SKILL.md` provides discovery metadata and the core workflow, `scripts/` contains runtime code, `references/` supplies on-demand parameter and metric definitions, and `agents/` supplies Codex interface metadata. Tests, maintenance tools, and usage documentation live outside the package. Personal query records are not distributed.
+`skills/chainclue/` is the complete installation unit. `SKILL.md` provides discovery metadata and the core workflow, `scripts/` contains runtime code, `references/` supplies on-demand parameter and metric definitions, and `agents/` supplies Codex interface metadata. Tests, maintenance tools, and usage documentation live outside the package. Personal query records are not distributed.
 
 基础区块扫描涉及四个主要模块。`query.py` 负责参数、进度、扫描、去重、一致性检查和覆盖结论；`rpc_client.py` 负责只读方法、JSON-RPC信封、共享限速、截止与重试；`rpc_transport.py` 负责TLS、HTTP工作线程、连接复用与响应体上限；`evidence.py` 负责数据校验、回执状态和整数指标计算，不访问网络。全部模块随安装包分发，运行不依赖第三方Python包。
 
@@ -49,4 +49,4 @@ Etherscan discovery uses the [V2 account transaction interface](https://docs.eth
 
 ## V2.1 project aggregation
 
-`project.py` accepts a curated Project → Deployment → Contract manifest and saved V2.1 single-address evidence. It reuses the address investigation CLI outputs, requires comparable boundaries and ending block hashes, and validates record pointers, digests, scope and receipt identity. It recomputes project metrics from deduplicated records. It does not add a network layer or modify RPC transport. The shared `citations.py` catalog supports both report types. See the [project manifest and aggregation rules](../skills/onchain-address-inspector/references/project.md).
+`project.py` accepts a curated Project → Deployment → Contract manifest and saved V2.1 single-address evidence. It reuses the address investigation CLI outputs, requires comparable boundaries and ending block hashes, and validates record pointers, digests, scope and receipt identity. It recomputes project metrics from deduplicated records. It does not add a network layer or modify RPC transport. The shared `citations.py` catalog supports both report types. See the [project manifest and aggregation rules](../skills/chainclue/references/project.md).

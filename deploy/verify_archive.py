@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a ChainInquest store archive before it is extracted.
+"""Validate a ChainClue store archive before it is extracted.
 
 Requires the checksum file, verifies every member, and rejects absolute paths,
 parent traversal, symlinks, hardlinks, duplicate names, special files and any

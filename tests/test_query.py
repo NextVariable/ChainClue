@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-path = pathlib.Path(__file__).parents[1] / "skills/onchain-address-inspector/scripts/query.py"
+path = pathlib.Path(__file__).parents[1] / "skills/chainclue/scripts/query.py"
 sys.path.insert(0, str(path.parent))
 spec = importlib.util.spec_from_file_location("query", path)
 q = importlib.util.module_from_spec(spec)

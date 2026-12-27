@@ -1,5 +1,5 @@
 [Unit]
-Description=ChainInquest closed beta web service
+Description=ChainClue closed beta web service
 Documentation=file:///opt/chaininquest/app/deploy/README.md
 After=network-online.target
 Wants=network-online.target

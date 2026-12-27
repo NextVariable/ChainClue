@@ -7,9 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "skills/onchain-address-inspector/scripts")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/scripts"))
 
 from corroboration import corroborate
 from evidence import QueryError
@@ -261,7 +259,7 @@ class InvestigationJobTests(unittest.TestCase):
                     "OPENAI_API_KEY": "",
                     "NO_PROXY": "127.0.0.1",
                 }
-                path = Path(__file__).parents[1] / "skills/onchain-address-inspector/scripts/v3.py"
+                path = Path(__file__).parents[1] / "skills/chainclue/scripts/v3.py"
                 cmd = [sys.executable, str(path), "--store", str(Path(tmp) / "jobs")]
                 first = subprocess.run(
                     cmd + ["--input", str(f), "--objective", "review activity"],
