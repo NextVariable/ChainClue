@@ -19,6 +19,11 @@ def sha256_json(value):
 
 def verify_references(report):
     catalog = report["evidence_index"]
+    evidence = report["on_chain_evidence"]
+    failed = {tx["hash"] for tx in evidence["transactions"] if tx["status"] == "failed"}
+    assert failed.isdisjoint(e["transaction_hash"] for e in evidence["events"]), (
+        "A failed transaction cannot emit a confirmed event"
+    )
     seen = set()
     for group, raw_key in (
         ("transactions", "raw_transaction"),
@@ -34,6 +39,18 @@ def verify_references(report):
             assert entry["raw_sha256"] == sha256_json(row[raw_key])
             receipt = row.get("receipt_evidence")
             assert entry["receipt_sha256"] == (sha256_json(receipt) if receipt else None)
+            if group == "unverified_logs":
+                continue
+            status = row["status"] if group == "transactions" else "success"
+            if status == "unknown":
+                assert receipt is None
+                continue
+            assert receipt and int(receipt["status"], 16) == {"success": 1, "failed": 0}[status]
+            assert receipt["transactionHash"].lower() == row.get(
+                "hash", row.get("transaction_hash")
+            )
+            assert receipt["blockHash"].lower() == row["block_hash"]
+            assert int(receipt["blockNumber"], 16) == row["block"]
     assert seen == set(catalog)
     calculation = report["calculation"]
     for group, key in (("transactions", "transaction_refs"), ("events", "event_refs")):

@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/s
 from corroboration import corroborate
 from evidence import QueryError
 from jobs import JobStore
-from test_investigation import A, B, Ledger, args, investigate
-from v3 import brief_result, plan_investigation, run
+from test_investigation import A, B, Ledger, args, block_hash, investigate
+from v3 import brief_result, plan_investigation, query_contract, run
 
 
 def request():
@@ -73,6 +73,72 @@ class ContractQuery:
 
 
 class InvestigationJobTests(unittest.TestCase):
+    def test_missing_snapshot_preserves_provider_failure(self):
+        entry = plan_investigation(request())["entries"][0]
+        for category in ("timeout", "wrong_chain", "rpc_http_error"):
+            for pin in ({}, {"pinned_hash": block_hash(3)}):
+                with (
+                    self.subTest(category=category, pin=pin),
+                    patch(
+                        "investigation.Client.call", side_effect=QueryError("unavailable", category)
+                    ),
+                ):
+                    with self.assertRaises(QueryError) as raised:
+                        query_contract(entry, {**request()["scope"], **pin}, 10)
+                    self.assertEqual(raised.exception.category, category)
+
+    def test_failed_refresh_cannot_reinclude_stale_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JobStore(tmp)
+            job = store.create(plan_investigation(request()))
+            query = ContractQuery()
+
+            def mismatch(entry, bounds, seconds):
+                report = query(entry, bounds, seconds)
+                if entry["address"] == A:
+                    report["report"]["resolved_range"]["end_block_hash"] = "0x" + "ab" * 32
+                return report
+
+            self.assertEqual(run(store, job, query_fn=mismatch)["status"], "partial")
+            query.unavailable = B
+            self.assertEqual(run(store, job, query_fn=query)["status"], "partial")
+            result = store.result(job)
+            brief = brief_result(result)["chains"]["10143"]
+            self.assertFalse(any(brief["coverage_complete"].values()))
+            self.assertEqual(brief["excluded_contracts"], [B])
+            self.assertTrue(result["conclusions"]["facts"][0]["counts_are_observed_sample"])
+            self.assertTrue((store.directory(job) / f"10143-{B}.json").is_file())
+            query.unavailable = ""
+            self.assertEqual(run(store, job, query_fn=query)["status"], "complete")
+            self.assertEqual(query.calls, [A, B, A, B, B])
+
+    def test_unqueried_chains_are_explained(self):
+        payload = request()
+        payload["scope"] = {"recent_blocks": 3}
+        payload["manifest"]["deployments"].append(
+            {
+                "id": "excluded",
+                "chain_id": 1,
+                "contracts": [{"address": A, "attribution": {"status": "disputed"}}],
+            }
+        )
+
+        def unavailable(chain, bounds, seconds):
+            self.assertEqual(chain, 10143)
+            raise QueryError("unavailable", "timeout")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JobStore(tmp)
+            job = store.create(plan_investigation(payload))
+            run(store, job, resolve_fn=unavailable)
+            brief = brief_result(store.result(job))
+            self.assertFalse(brief["chains"])
+            skipped = brief["skipped_contracts"]
+            self.assertEqual(skipped[0]["attribution"], "disputed")
+            self.assertEqual(skipped[0]["reason"], "attribution_not_confirmed")
+            self.assertEqual(skipped[1]["reason"], "timeout")
+            self.assertEqual(skipped[1]["scope"], payload["scope"])
+
     def test_non_object_state_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = JobStore(tmp)
@@ -131,6 +197,9 @@ class InvestigationJobTests(unittest.TestCase):
                             result["transactions"] = []
                         if method == "eth_getLogs" and omitted == "events":
                             return []
+                        if method == "eth_getTransactionReceipt" and omitted == "events":
+                            # Neither source for B sees the log. Only A can expose this omission.
+                            result["logs"] = []
                         return result
 
                     if entry["address"] == B:

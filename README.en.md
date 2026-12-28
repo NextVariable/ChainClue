@@ -8,6 +8,12 @@
 
 ChainClue helps Web3 researchers and developers investigate activity across confirmed contracts. Codex runs read-only checks on transactions, logs and receipts for each chain. Reports show how concentrated direct senders are, link findings to the underlying records and identify coverage gaps.
 
+## Do 171 USDC events mean 171 transactions?
+
+In the [archived sample](examples/beta/ethereum-26468359-drpc.json) for Ethereum block [26,468,359](https://etherscan.io/block/26468359), 171 matching logs came from **25 distinct transaction hashes**. [One transaction](https://etherscan.io/tx/0x642abc9168276f61c6f625a7414e9f7c21e34a6480bedeab7ef0072597710c87) accounted for **135 logs (78.9%)**. Only **12 top-level transactions** named the USDC contract as sender or recipient. None of these measures counts individual users.
+
+Run `python3 skills/chainclue/scripts/v3.py --input examples/beta/circle.json --brief` to query this block again. Check `coverage_complete` before comparing `events`, `event_activity` and `transactions`. Public provider limits can reduce the observed sample.
+
 ### What belongs in the report?
 
 | Historical host case | Observed | Unknown |

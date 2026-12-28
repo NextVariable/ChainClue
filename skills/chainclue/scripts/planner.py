@@ -214,7 +214,7 @@ def cost(usage):
         return None, None
 
 
-def select(objective, goal="overview", *, invoke=model_response):
+def select(objective, goal="overview", *, invoke=model_response, allow_model=True):
     if not isinstance(objective, str) or not 0 < len(objective.strip()) <= 1500:
         raise QueryError(
             "Enter a natural-language objective of 1–1500 characters", "invalid_objective"
@@ -227,6 +227,9 @@ def select(objective, goal="overview", *, invoke=model_response):
         "estimated_usd": None,
         "decomposition": "deterministic",
     }
+    if not allow_model:
+        meta["reason"] = "explicit_goal"
+        return fallback, meta
     key, model = os.environ.get("OPENAI_API_KEY"), os.environ.get("CHAININQUEST_PLANNER_MODEL")
     if not key or not model:
         meta["reason"] = "model_not_configured"

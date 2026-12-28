@@ -147,6 +147,34 @@ class ProjectTests(unittest.TestCase):
         )
         self.assertEqual(result["report"]["deterministic_metrics"]["transactions"], 0)
 
+    def test_legacy_failed_transaction_and_success_logs_cannot_coexist(self):
+        def contradict(report):
+            tx = report["on_chain_evidence"]["transactions"][0]
+            tx["status"] = "failed"
+            tx["receipt_evidence"]["status"] = "0x0"
+            report["evidence_index"][tx["evidence_ref"]]["receipt_sha256"] = digest(
+                tx["receipt_evidence"]
+            )
+
+        old = self.run_project()
+        contradict(old["report"])
+        self.put("old.json", old)
+        verifier = Path(__file__).parents[1] / "scripts/verify_evidence.py"
+        checked = subprocess.run(
+            [sys.executable, str(verifier), str(self.root / "old.json")], capture_output=True
+        )
+        self.assertNotEqual(checked.returncode, 0)
+        self.assertIn(b"failed transaction", checked.stderr)
+        for file in ("a.json", "b.json"):
+            result = json.loads((self.root / file).read_text())
+            contradict(result["report"])
+            self.put(file, result)
+        result = self.run_project()
+        self.assertFalse(result["coverage"]["complete"])
+        evidence = result["report"]["on_chain_evidence"]
+        self.assertEqual(evidence["transactions"], [])
+        self.assertEqual(evidence["events"], [])
+
     def test_before_deployment_and_confirmed_source_requirement(self):
         entry = self.manifest["deployments"][0]["contracts"][0]
         entry["deployment_block"] = 3

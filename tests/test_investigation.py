@@ -163,6 +163,52 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(report["model_inferences"], [])
         self.assertIsNone(unknown["abi"])
         self.assertEqual(sum(name == "eth_call" for name, _ in chain.calls), 1)
+        self.assertEqual(sum(n == "eth_getTransactionReceipt" for n, _ in chain.calls), 1)
+
+    def test_receipt_exposes_missing_logs_and_resume_requeries_the_filters(self):
+        for all_missing in (True, False):
+            with self.subTest(all_missing=all_missing), tempfile.TemporaryDirectory() as tmp:
+                config = args("--start-block", "1", "--end-block", "3")
+                config.history_state_path = str(Path(tmp) / "progress.json")
+                ledger = Ledger()
+                original = ledger.call
+
+                def omit(method, params):
+                    rows = original(method, params)
+                    if method != "eth_getLogs":
+                        return rows
+                    return [] if all_missing else [r for r in rows if r != ledger.approval]
+
+                ledger.call = omit
+                result = investigate(config, ledger)
+                self.assertFalse(result["coverage"]["complete"])
+                self.assertTrue(result["coverage"]["transactions"]["complete"])
+                self.assertTrue(result["coverage"]["receipts"]["complete"])
+                gap = result["coverage"]["events"]["gaps"][0]
+                self.assertEqual(gap["reason"], "receipt_log_missing")
+                self.assertEqual(gap["hash"], H)
+                self.assertEqual(gap["count"], 3 if all_missing else 1)
+                metrics = result["report"]["deterministic_metrics"]
+                if all_missing:
+                    self.assertIsNone(metrics["token_event_counts"])
+                restored = investigate(config, Ledger())
+                self.assertTrue(restored["coverage"]["complete"])
+                self.assertEqual(len(restored["report"]["on_chain_evidence"]["events"]), 3)
+
+    def test_failed_receipt_cannot_be_replaced_for_log_validation(self):
+        ledger = Ledger()
+        original = ledger.call
+
+        def split(method, params):
+            if method == "eth_getTransactionReceipt":
+                ledger.status = "0x1" if any(m == method for m, _ in ledger.calls) else "0x0"
+            return original(method, params)
+
+        ledger.call = split
+        result = investigate(args("--start-block", "1", "--end-block", "3"), ledger)
+        self.assertFalse(result["coverage"]["events"]["complete"])
+        self.assertEqual(result["report"]["on_chain_evidence"]["events"], [])
+        self.assertEqual(sum(n == "eth_getTransactionReceipt" for n, _ in ledger.calls), 1)
 
     def test_half_open_time_bounds_and_missing_head_coverage(self):
         chain = Ledger()

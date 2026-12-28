@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 from adapters import RpcAdapter
@@ -141,7 +142,7 @@ def plan_objective(request, objective):
         raise QueryError("Invalid project request", "invalid_plan")
     # Validate membership and original limits before issuing a model request.
     baseline = plan_investigation(request)
-    proposal, meta = select(objective, baseline["goal"])
+    proposal, meta = select(objective, baseline["goal"], allow_model="goal" not in request)
     # Reuse the exact validated range, including the original rolling-window timestamp.
     plan = {**baseline, "goal": request.get("goal", proposal["goal"])}
     meta["goal_source"] = "request" if "goal" in request else "objective"
@@ -207,6 +208,20 @@ def activity_summary(contracts, txs, callers):
     }
 
 
+def event_activity(events):
+    """Group observed logs by transaction, independently of the top-level perimeter."""
+    counts = Counter(e["transaction_hash"] for e in events)
+    top_hash, top_count = counts.most_common(1)[0]
+    return {
+        "distinct_transaction_hashes": len(counts),
+        "top_transaction_hash": top_hash,
+        "top_events": top_count,
+        "denominator": len(events),
+        "tied_for_first": sum(n == top_count for n in counts.values()),
+        "top_example": next(e["evidence_ref"] for e in events if e["transaction_hash"] == top_hash),
+    }
+
+
 def chain_brief(result, goal):
     report = result["report"]
     streams = stream_coverage(result)
@@ -243,6 +258,8 @@ def chain_brief(result, goal):
             brief[group] = metrics[group]
     txs = report["on_chain_evidence"]["transactions"]
     events = report["on_chain_evidence"]["events"]
+    if events:
+        brief["event_activity"] = event_activity(events)
     if brief["transactions"] is not None:
         brief["observed_status"] = metrics["status"]
         if goal in ("activity", "overview"):
@@ -270,6 +287,7 @@ def brief_result(saved):
     return {
         **{k: saved[k] for k in ("id", "project", "goal", "complete", "issues")},
         "scope": "Confirmed contracts only. Incomplete streams show samples. Null means unknown. Senders are addresses, not users.",
+        "skipped_contracts": saved.get("skipped_contracts", []),
         "chains": {k: chain_brief(v, saved["goal"]) for k, v in saved["chains"].items()},
     }
 
@@ -373,22 +391,30 @@ def query_contract(entry, bounds, seconds):
     validate(args)
     report = investigate(args)
     resolved = report["report"]["resolved_range"] or {}
-    if bounds.get("pinned_hash") and resolved.get("end_block_hash") != bounds["pinned_hash"]:
+    if (
+        bounds.get("pinned_hash")
+        and resolved.get("end_block_hash")
+        and resolved["end_block_hash"] != bounds["pinned_hash"]
+    ):
         raise QueryError("The pinned head changed; start a fresh investigation", "snapshot_changed")
+    if not report["report"]["on_chain_evidence"]["snapshot_checked"]:
+        category = report["errors"][-1]["category"] if report["errors"] else "snapshot_changed"
+        raise QueryError("Could not verify the requested snapshot", category)
     return report
 
 
-def manifest_for(plan, chain_id):
+def manifest_for(plan, chain_id, unavailable):
     groups = {}
     for entry in plan["entries"]:
         if entry["chain_id"] == chain_id:
+            key = f"{chain_id}-{entry['address']}"
             groups.setdefault(entry["deployment_id"], []).append(
                 {
                     "address": entry["address"],
                     "deployment_block": entry["deployment_block"],
                     "deployed_at": entry["deployed_at"],
                     "attribution": entry["attribution"],
-                    "report_file": f"{chain_id}-{entry['address']}.json",
+                    "report_file": None if key in unavailable else f"{key}.json",
                 }
             )
     return {
@@ -464,6 +490,8 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                     max(0, min(12, int(chain_budget / 5))) if secondary_endpoint(chain) else 0
                 )
                 pending = [e for e in entries if f"{chain}-{e['address']}" not in done]
+                # Older files stay on disk, but a failed refresh must not restore their claims.
+                unavailable = {f"{chain}-{e['address']}" for e in pending}
                 retryable = []
                 for offset, entry in enumerate(pending):
                     key = f"{chain}-{entry['address']}"
@@ -479,6 +507,7 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                             bounds["_history_path"] = str(directory / (key + ".history.json"))
                         report = query_fn(entry, bounds, seconds)
                         write(directory / (key + ".json"), report, 16 * 1024 * 1024)
+                        unavailable.discard(key)
                         if report["coverage"]["complete"]:
                             done.add(key)
                         else:
@@ -507,6 +536,7 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                             bounds["_history_path"] = str(directory / (key + ".history.json"))
                         report = query_fn(entry, bounds, max(15, left // 2))
                         write(directory / (key + ".json"), report, 16 * 1024 * 1024)
+                        unavailable.discard(key)
                         if report["coverage"]["complete"]:
                             done.add(key)
                             issues = [
@@ -523,7 +553,7 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                         issues.append({"contract": key, "category": error.category})
                     checkpoint(directory, state, "address_checkpoint", completed=sorted(done))
                 path = directory / f"manifest-{chain}.json"
-                write(path, manifest_for(plan, chain))
+                write(path, manifest_for(plan, chain, unavailable))
                 results[chain_key] = investigate_project(
                     path, chain_id=chain, require_verified_code=True
                 )
@@ -551,6 +581,20 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                 and len(results) == len(plan["ranges"])
                 and not issues
             )
+            failures = {i["chain_id"]: i["category"] for i in issues if "chain_id" in i}
+            skipped = [
+                {
+                    "chain_id": e["chain_id"],
+                    "address": e["address"],
+                    "attribution": e["attribution"]["status"],
+                    "scope": plan["ranges"].get(str(e["chain_id"])),
+                    "reason": "attribution_not_confirmed"
+                    if e["attribution"]["status"] != "confirmed"
+                    else failures.get(e["chain_id"], "chain_unavailable"),
+                }
+                for e in plan["entries"]
+                if str(e["chain_id"]) not in results
+            ]
             write(
                 directory / "result.json",
                 {
@@ -564,6 +608,7 @@ def run(store, job_id, *, query_fn=query_contract, resolve_fn=resolve_recent):
                     "complete": complete,
                     "pinned": pinned,
                     "chains": results,
+                    "skipped_contracts": skipped,
                     "issues": issues,
                 },
             )

@@ -8,6 +8,12 @@
 
 链索面向 Web3 研究者与开发者。你确认合约和时间范围后，Codex 调用只读脚本，按链核对交易、事件日志与回执，分析直接发起地址的集中度。报告保留原始记录的引用，并标出尚未查全的部分。
 
+## 171 条 USDC 事件，能算 171 笔交易吗？
+
+在 Ethereum 区块 [26,468,359](https://etherscan.io/block/26468359) 的[历史样本](examples/beta/ethereum-26468359-drpc.json)中，171 条匹配日志按交易哈希分组后只涉及 **25 笔交易**。其中[一笔交易](https://etherscan.io/tx/0x642abc9168276f61c6f625a7414e9f7c21e34a6480bedeab7ef0072597710c87)就贡献了 **135 条（78.9%）**。按顶层交易的发送方或接收方匹配 USDC 合约，只得到 **12 笔**。这三个数字回答不同问题，都不能直接推算用户数。
+
+用 `python3 skills/chainclue/scripts/v3.py --input examples/beta/circle.json --brief` 重新查询同一区块。先看 `coverage_complete`，再对照 `events`、`event_activity` 和 `transactions`。公共节点限流时，返回的样本可能更小。
+
 ## 哪些结论可以写进研究报告？
 
 | 历史宿主验收 | 可以确认 | 仍然未知 |
