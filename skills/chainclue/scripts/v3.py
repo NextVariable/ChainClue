@@ -212,10 +212,16 @@ def event_activity(events):
     """Group observed logs by transaction, independently of the top-level perimeter."""
     counts = Counter(e["transaction_hash"] for e in events)
     top_hash, top_count = counts.most_common(1)[0]
+    transfers = [e for e in events if (e.get("token") or {}).get("kind") == "Transfer"]
+    zero = [e for e in transfers if e["token"]["amount_raw"] == "0"]
     return {
         "distinct_transaction_hashes": len(counts),
         "top_transaction_hash": top_hash,
         "top_events": top_count,
+        "top_zero_value_transfers": sum(e["transaction_hash"] == top_hash for e in zero),
+        "zero_value_transfers": len(zero),
+        "nonzero_transfers": len(transfers) - len(zero),
+        "approvals": sum((e.get("token") or {}).get("kind") == "Approval" for e in events),
         "denominator": len(events),
         "tied_for_first": sum(n == top_count for n in counts.values()),
         "top_example": next(e["evidence_ref"] for e in events if e["transaction_hash"] == top_hash),

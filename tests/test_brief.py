@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from event_decoder import token_event
 from test_v3 import A, B, ContractQuery, JobStore, plan_investigation, request, run
 from v3 import brief_result, event_activity, main
 
@@ -17,13 +18,21 @@ class BriefTests(unittest.TestCase):
         source = Path(__file__).parents[1] / "examples/beta/ethereum-26468359-drpc.json"
         sample = json.loads(source.read_text())["circle"]
         events = [
-            {"transaction_hash": row[0], "evidence_ref": index}
+            {
+                "transaction_hash": row[0],
+                "evidence_ref": index,
+                "token": token_event({"data": row[1], "topics": row[3]}),
+            }
             for index, row in sample["events"].items()
         ]
         result = event_activity(events)
         self.assertEqual(result["denominator"], 171)
         self.assertEqual(result["distinct_transaction_hashes"], 25)
         self.assertEqual(result["top_events"], 135)
+        self.assertEqual(result["top_zero_value_transfers"], 135)
+        self.assertEqual(result["zero_value_transfers"], 135)
+        self.assertEqual(result["nonzero_transfers"], 32)
+        self.assertEqual(result["approvals"], 4)
         self.assertEqual(len(sample["transactions"]), 12)
         self.assertNotIn(result["top_transaction_hash"], sample["transactions"])
         self.assertEqual(sample["events"][result["top_example"]][0], result["top_transaction_hash"])
@@ -57,6 +66,9 @@ class BriefTests(unittest.TestCase):
         activity = chain["event_activity"]
         self.assertEqual(activity["distinct_transaction_hashes"], 1)
         self.assertEqual(activity["top_events"], 3)
+        self.assertEqual(activity["zero_value_transfers"], 0)
+        self.assertEqual(activity["nonzero_transfers"], 1)
+        self.assertEqual(activity["approvals"], 1)
         self.assertEqual(activity["denominator"], chain["events"])
         self.assertIn(
             activity["top_transaction_hash"], catalog[activity["top_example"]]["explorer_url"]
