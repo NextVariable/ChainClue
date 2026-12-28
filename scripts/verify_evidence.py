@@ -8,6 +8,63 @@ import hashlib
 import json
 from pathlib import Path
 
+TOKEN_TOPICS = {
+    "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef": "Transfer",
+    "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925": "Approval",
+}
+
+
+def verify_event(row):
+    """Recompute the displayed token fields from the log, including zero transfers."""
+    raw = row["raw_log"]
+    topics = [topic.lower() for topic in raw["topics"]]
+    assert raw["removed"] is False
+    assert row["contract"] == raw["address"].lower()
+    assert row["transaction_hash"] == raw["transactionHash"].lower()
+    assert row["log_index"] == int(raw["logIndex"], 16)
+    assert row["transaction_index"] == int(raw["transactionIndex"], 16)
+    assert row["topics"] == topics and row["data"] == raw["data"].lower()
+    token = row["token"]
+    if (
+        len(topics) != 3
+        or topics[0] not in TOKEN_TOPICS
+        or len(raw["data"]) != 66
+        or any(not t.startswith("0x" + "0" * 24) for t in topics[1:])
+    ):
+        assert token is None
+        return
+    kind = TOKEN_TOPICS[topics[0]]
+    assert token and token["kind"] == kind
+    fields = ("from", "to") if kind == "Transfer" else ("owner", "spender")
+    for field, topic in zip(fields, topics[1:]):
+        assert token[field] == "0x" + topic[-40:]
+    amount = int(raw["data"], 16)
+    assert token["amount_raw"] == str(amount)
+    d = token["decimals"]
+    if d is None:
+        assert token["amount_display"] is None
+        assert token.get("decimals_at_block") is None
+    else:
+        assert type(d) is int and 0 <= d <= 255
+        if "decimals_at_block" in token:
+            assert token["decimals_at_block"] == row["block"]
+        with decimal.localcontext() as context:
+            context.prec = 350
+            expected = decimal.Decimal(amount).scaleb(-d)
+            assert token["amount_display"] == format(expected, f".{d}f")
+
+
+def verify_streams(coverage):
+    if coverage["complete"]:
+        # A checkpoint warning affects resume, not evidence already observed.
+        assert all(g["reason"] == "history_state_persist_failed" for g in coverage.get("gaps", []))
+    for name in ("transactions", "events", "receipts"):
+        stream = coverage[name]
+        if coverage["complete"]:
+            assert stream["complete"]
+        if stream["complete"]:
+            assert not stream.get("gaps")
+
 
 def sha256_json(value):
     return hashlib.sha256(
@@ -36,19 +93,28 @@ def verify_references(report):
             seen.add(ref)
             entry = catalog[ref]
             assert entry["pointer"] == f"/on_chain_evidence/{group}/{position}"
-            assert entry["raw_sha256"] == sha256_json(row[raw_key])
+            raw = row[raw_key]
+            assert entry["raw_sha256"] == (sha256_json(raw) if raw is not None else None)
             receipt = row.get("receipt_evidence")
             assert entry["receipt_sha256"] == (sha256_json(receipt) if receipt else None)
             if group == "unverified_logs":
                 continue
-            status = row["status"] if group == "transactions" else "success"
+            assert row["block_hash"] == raw["blockHash"].lower()
+            assert row["block"] == int(raw["blockNumber"], 16)
+            if group == "transactions":
+                tx_hash, status = row["hash"], row["status"]
+                assert tx_hash == raw["hash"].lower()
+                assert row["from"] == raw["from"].lower()
+                assert row["to"] == (raw["to"].lower() if raw["to"] else None)
+                assert row["value_wei"] == str(int(raw["value"], 16))
+            else:
+                tx_hash, status = row["transaction_hash"], "success"
+                verify_event(row)
             if status == "unknown":
-                assert receipt is None
+                assert receipt is None and not report["coverage"]["complete"]
                 continue
             assert receipt and int(receipt["status"], 16) == {"success": 1, "failed": 0}[status]
-            assert receipt["transactionHash"].lower() == row.get(
-                "hash", row.get("transaction_hash")
-            )
+            assert receipt["transactionHash"].lower() == tx_hash
             assert receipt["blockHash"].lower() == row["block_hash"]
             assert int(receipt["blockNumber"], 16) == row["block"]
     assert seen == set(catalog)
@@ -56,11 +122,18 @@ def verify_references(report):
     for group, key in (("transactions", "transaction_refs"), ("events", "event_refs")):
         refs = calculation[key]
         assert len(refs) == len(set(refs))
-        assert set(refs) <= {row["evidence_ref"] for row in report["on_chain_evidence"][group]}
+        expected = {row["evidence_ref"] for row in evidence[group]}
+        if "perimeter" in calculation or report["coverage"]["complete"]:
+            assert set(refs) == expected
+        else:
+            assert set(refs) <= expected
 
 
 def verify_project(result):
     report = result["report"]
+    assert result["coverage"] == report["coverage"]
+    if result["coverage"]["complete"]:
+        assert not result["coverage"]["gaps"] and not result.get("errors")
     verify_references(report)
     stats = report["deterministic_metrics"]
     evidence = report["on_chain_evidence"]
@@ -73,6 +146,12 @@ def verify_project(result):
     assert perimeter == {
         address for address, c in contracts.items() if c["attribution"]["status"] == "confirmed"
     }
+    for addr in perimeter:
+        member = contracts[addr]
+        if result["coverage"]["complete"]:
+            assert member["included"] and member["coverage"]["complete"]
+        if member["included"]:
+            verify_streams(member["coverage"])
 
     def active(t, endpoint):
         addr = t[endpoint]
@@ -93,10 +172,6 @@ def verify_project(result):
         stats["status"][status] == sum(t["status"] == status for t in txs)
         for status in ("success", "failed", "unknown")
     )
-    for t in txs:
-        assert t["from"] == t["raw_transaction"]["from"].lower()
-        recipient = t["raw_transaction"]["to"]
-        assert t["to"] == (recipient.lower() if recipient else None)
     callers = collections.Counter(
         t["raw_transaction"]["from"].lower() for t in txs if active(t, "to")
     )
@@ -131,7 +206,11 @@ def verify_project(result):
 
 def verify_investigation(result):
     report = result["report"]
+    assert result["coverage"] == report["coverage"]
+    verify_streams(result["coverage"])
     evidence = report["on_chain_evidence"]
+    if result["coverage"]["complete"]:
+        assert evidence["snapshot_checked"] and not result.get("errors")
     computed = report["deterministic_metrics"]
     if "evidence_index" in report:
         verify_references(report)
@@ -163,18 +242,9 @@ def verify_investigation(result):
         assert sum(row["direct_transactions"] or 0 for row in dates.values()) == len(txs)
     assert len({(e["block_hash"], e["log_index"]) for e in events}) == len(events)
     tokens = [e for e in events if e["token"]]
-    for event in tokens:
-        token = event["token"]
-        amount = int(event["raw_log"]["data"], 16)
-        assert token["amount_raw"] == str(amount)
-        d = token["decimals"]
-        if d is None:
-            assert token["amount_display"] is None
-        else:
-            with decimal.localcontext() as context:
-                context.prec = 350
-                expected = decimal.Decimal(amount).scaleb(-d)
-                assert token["amount_display"] == format(expected, f".{d}f")
+    if "evidence_index" not in report:
+        for event in tokens:
+            verify_event(event)
     if computed["token_event_counts"] is not None:
         assert all(
             computed["token_event_counts"][k] == sum(t["token"]["kind"] == k for t in tokens)
@@ -207,7 +277,33 @@ def verify(path):
                 assert edge["evidence_ref"] in catalog
             for candidate in analysis["investigation_candidates"]:
                 assert all(ref in catalog for ref in candidate["evidence_refs"])
-        assert not result["complete"] or all(c["complete"] for c in chains.values())
+        conclusions = result.get("conclusions", {})
+        if result["complete"]:
+            assert chains and all(c["complete"] for c in chains.values())
+            assert not result.get("issues") and not conclusions.get("evidence_gaps")
+            if "pinned" in result:
+                assert result["pinned"].keys() == chains.keys()
+        for fact in conclusions.get("facts", []):
+            key = str(fact["chain_id"])
+            summary = chains[key]
+            assert fact["coverage_complete"] == summary["complete"]
+            if "counts_are_observed_sample" in fact:
+                assert fact["counts_are_observed_sample"] is (not summary["complete"])
+            if summary["complete"] and "stream_complete" in fact:
+                assert all(
+                    fact["stream_complete"][k] for k in ("transactions", "events", "receipts")
+                )
+            calculation = result["chains"][key]["report"]["calculation"]
+            assert fact["proof"] == calculation["transaction_refs"] + calculation["event_refs"]
+            for group in ("transactions", "events"):
+                count = summary[group]
+                if count == 0 and not summary["complete"] and "stream_complete" not in fact:
+                    # Older partial reports did not distinguish empty streams.
+                    assert fact[group] in (None, 0)
+                elif count == 0 and not fact.get("stream_complete", {}).get(group, True):
+                    assert fact[group] is None
+                else:
+                    assert fact[group] == count
         return {
             "schema_version": "investigation-3",
             "complete": result["complete"],

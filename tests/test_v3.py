@@ -8,12 +8,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from corroboration import corroborate
 from evidence import QueryError
 from jobs import JobStore
 from test_investigation import A, B, Ledger, args, block_hash, investigate
 from v3 import brief_result, plan_investigation, query_contract, run
+from verify_evidence import verify
 
 
 def request():
@@ -73,6 +75,32 @@ class ContractQuery:
 
 
 class InvestigationJobTests(unittest.TestCase):
+    def test_verifier_checks_conclusions_against_chain_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JobStore(tmp)
+            job = store.create(plan_investigation(request()))
+            path = store.directory(job) / "result.json"
+            run(store, job, query_fn=ContractQuery(B))
+            self.assertFalse(verify(path)["complete"])
+            run(store, job, query_fn=ContractQuery())
+            self.assertTrue(verify(path)["complete"])
+            for field in ("events", "proof", "gap", "issues"):
+                with self.subTest(field=field):
+                    data = store.result(job)
+                    fact = data["conclusions"]["facts"][0]
+                    if field == "gap":
+                        data["chains"]["10143"]["coverage"]["gaps"] = [
+                            {"reason": "snapshot_changed"}
+                        ]
+                    elif field == "issues":
+                        data["issues"] = [{"category": "timeout"}]
+                    else:
+                        fact[field] = [] if field == "proof" else 99999
+                    changed = Path(tmp) / "altered.json"
+                    changed.write_text(json.dumps(data))
+                    with self.assertRaises(AssertionError):
+                        verify(changed)
+
     def test_missing_snapshot_preserves_provider_failure(self):
         entry = plan_investigation(request())["entries"][0]
         for category in ("timeout", "wrong_chain", "rpc_http_error"):
