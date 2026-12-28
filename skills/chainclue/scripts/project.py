@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from adapters import ADDRESS, HASH
 from chains import CHAINS
 from citations import digest, evidence_catalog
-from event_decoder import log_fields, token_event
+from event_decoder import decimal_amount, log_fields, token_event
 from evidence import QueryError, apply_receipt_status, invalid_constant, unique_object
 from query import CHAIN_ID, utc
 
@@ -126,7 +126,11 @@ def report_inputs(result, address, chain_id=CHAIN_ID):
         raise ValueError("Ineligible address report")
     for group in ("transactions", "events", "receipts"):
         complete = report["coverage"][group]["complete"]
-        if type(complete) is not bool or (result["coverage"]["complete"] and not complete):
+        if (
+            type(complete) is not bool
+            or (result["coverage"]["complete"] and not complete)
+            or (complete and report["coverage"][group].get("gaps"))
+        ):
             raise ValueError("Contradictory coverage")
     if result["coverage"]["complete"]:
         if result.get("errors") or any(t["status"] == "unknown" for t in evidence["transactions"]):
@@ -211,6 +215,18 @@ def collect(report, contract, bounds):
                     and any(row["token"][key] != value for key, value in token.items())
                 ):
                     raise ValueError("Event decoding mismatch")
+                if token:
+                    decoded = row["token"]
+                    decimals = decoded["decimals"]
+                    if (
+                        decimals is not None
+                        and (type(decimals) is not int or not 0 <= decimals <= 255)
+                        or decoded["amount_display"]
+                        != decimal_amount(token["amount_raw"], decimals)
+                        or decoded.get("decimals_at_block")
+                        != (block if decimals is not None else None)
+                    ):
+                        raise ValueError("Event display amount or metadata block mismatch")
                 if address != event["contract"] and (
                     token is None
                     or address not in [token.get(k) for k in ("from", "to", "owner", "spender")]

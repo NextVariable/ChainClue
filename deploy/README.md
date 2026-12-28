@@ -59,7 +59,7 @@ paths and environment variables stay compatible with v4.2.0-beta.1 deployments.
 2. Deploy a pinned ChainClue release without touching `main`.
 
    ```sh
-   RELEASE_REF=v4.3.2
+   RELEASE_REF=v4.3.3
    DIR=/opt/chaininquest/releases/$RELEASE_REF
    sudo -u chaininquest git clone https://github.com/NextVariable/ChainClue.git "$DIR"
    sudo -u chaininquest git -C "$DIR" checkout --detach "$RELEASE_REF"

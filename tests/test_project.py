@@ -6,11 +6,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/chainclue/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from citations import digest
 from event_decoder import decimal_amount, log_fields, token_event
 from project import investigate_project
 from test_investigation import STAMP, TOKEN, A, B, H, Ledger, args, investigate, iso
+from verify_evidence import verify
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -146,6 +148,57 @@ class ProjectTests(unittest.TestCase):
             "cross_report_conflict", [gap["reason"] for gap in result["coverage"]["gaps"]]
         )
         self.assertEqual(result["report"]["deterministic_metrics"]["transactions"], 0)
+
+    def test_aggregation_excludes_inconsistent_display_values_and_contradictory_coverage(self):
+        for field in ("amount_display", "decimals_at_block", "decimals", "gap"):
+            with self.subTest(field=field):
+                bad = self.address_report("a.json", A)
+                token = bad["report"]["on_chain_evidence"]["events"][0]["token"]
+                if field == "gap":
+                    bad["coverage"]["events"]["gaps"].append({"reason": "receipt_log_missing"})
+                else:
+                    token[field] = "999.000000" if field == "amount_display" else 999
+                self.put("a.json", bad)
+                result = self.run_project()
+                self.assertFalse(result["coverage"]["complete"])
+                self.assertFalse(result["report"]["deployments"][0]["contracts"][0]["included"])
+                self.assertTrue(result["report"]["deployments"][0]["contracts"][1]["included"])
+
+    def test_verifier_rejects_changed_decoding_and_omitted_references(self):
+        for field in (
+            "amount_raw",
+            "amount_display",
+            "kind",
+            "sender",
+            "hash",
+            "value",
+            "refs",
+            "gap",
+        ):
+            with self.subTest(field=field):
+                result = self.run_project()
+                report = result["report"]
+                evidence = report["on_chain_evidence"]
+                transfer, approval, _ = evidence["events"]
+                if field in ("amount_raw", "amount_display"):
+                    transfer["token"][field] = "0"
+                elif field == "kind":
+                    transfer["token"]["kind"], approval["token"]["kind"] = "Approval", "Transfer"
+                elif field == "sender":
+                    transfer["token"]["from"] = B
+                elif field == "hash":
+                    transfer["hash"] = transfer["transaction_hash"]
+                    transfer["transaction_hash"] = "0x" + "ab" * 32
+                elif field == "value":
+                    evidence["transactions"][0]["value_wei"] = "0"
+                elif field == "refs":
+                    report["calculation"]["event_refs"] = []
+                else:
+                    member = report["deployments"][0]["contracts"][0]
+                    member["coverage"]["events"]["gaps"].append({"reason": "receipt_log_missing"})
+                self.put("altered.json", result)
+                with self.assertRaises(AssertionError):
+                    verify(self.root / "altered.json")
 
     def test_legacy_failed_transaction_and_success_logs_cannot_coexist(self):
         def contradict(report):
