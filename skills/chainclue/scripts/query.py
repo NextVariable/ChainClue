@@ -134,7 +134,7 @@ def validate(args):
         raise QueryError("RPC 必须是有效 HTTP(S) URL")
 
 
-def scan(args, client=None):
+def scan(args, client=None, *, receipt_cache=None):
     chain_id = getattr(args, "chain_id", CHAIN_ID)
     chain = CHAINS[chain_id]
     out = {
@@ -329,7 +329,11 @@ def scan(args, client=None):
 
         def receipt(t):
             try:
-                r = c.call("eth_getTransactionReceipt", [t["hash"]])
+                r = (
+                    receipt_cache.receipt(c, t["hash"])
+                    if receipt_cache is not None
+                    else c.call("eth_getTransactionReceipt", [t["hash"]])
+                )
                 apply_receipt_status(r, t)
                 return None
             except QueryError as e:

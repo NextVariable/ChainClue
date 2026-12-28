@@ -379,6 +379,8 @@ def investigate_project(manifest_path, *, chain_id=CHAIN_ID, require_verified_co
                 continue
             summary["included"] = False
             try:
+                if require_verified_code and entry["report_file"] is None:
+                    raise QueryError("No report from this attempt", "report_unavailable")
                 path = (base.parent / entry["report_file"]).resolve()
                 if not path.is_relative_to(base.parent) or path == base:
                     raise ValueError("Report path must stay under the manifest directory")
@@ -454,7 +456,13 @@ def investigate_project(manifest_path, *, chain_id=CHAIN_ID, require_verified_co
         for gap in gaps
         if gap.get("group") == "transactions" and gap["reason"] == "cross_report_conflict"
     }
+    # Also handle older reports where separate receipt reads disagreed about status.
+    failed = {t["hash"] for t in txs if t["status"] == "failed"}
+    for h in sorted(failed.intersection(e["transaction_hash"] for e in events)):
+        gaps.append({"reason": "cross_report_conflict", "group": "transactions", "identity": h})
+        disputed.add(h)
     if disputed:
+        txs = [t for t in txs if t["hash"] not in disputed]
         events = [e for e in events if e["transaction_hash"] not in disputed]
     txs.sort(key=lambda t: (t["block"], t["hash"]))
     events.sort(key=lambda e: (e["block"], e["log_index"]))

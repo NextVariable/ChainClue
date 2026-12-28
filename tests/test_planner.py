@@ -27,6 +27,20 @@ def response(result):
 
 
 class PlannerTests(unittest.TestCase):
+    def test_explicit_goal_keeps_objective_local_even_with_model_configured(self):
+        with (
+            patch.dict(
+                os.environ, {"OPENAI_API_KEY": "fixture", "CHAININQUEST_PLANNER_MODEL": "fixture"}
+            ),
+            patch("planner.http.client.HTTPSConnection") as connection,
+        ):
+            plan = plan_objective(request(), "look at 30 days of flows")
+            connection.assert_not_called()
+            self.assertEqual(plan["goal"], "activity")
+            self.assertFalse(plan["planner"]["model_called"])
+            with self.assertRaises(QueryError):
+                plan_objective(request(), " ")
+
     def test_objective_cannot_override_explicit_scope(self):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "CHAININQUEST_PLANNER_MODEL": ""}):
             for scope in [

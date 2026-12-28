@@ -184,12 +184,12 @@ def get_transaction(rpc, h, n, address):
     return found[0]
 
 
-def legacy_transactions(args, rpc, start, end):
+def legacy_transactions(args, rpc, start, end, cache):
     options = copy(args)
     options.start_block, options.end_block, options.recent_blocks = start, end, None
     options.progress = False
     # Reuse the legacy scanner without transferring ownership of the shared client.
-    out = scan(options, rpc)
+    out = scan(options, rpc, receipt_cache=cache)
     anchor = rpc.header(end)
     if not any(
         h["block"] == end and h["hash"] == anchor[1] for h in out["coverage"]["block_headers"]
@@ -310,6 +310,42 @@ def check_event(rpc, cache, event):
     if len(matches) != 1 or log_fields(matches[0]) != event:
         raise QueryError("Log is missing or conflicts with receipt", "log_mismatch")
     return timestamp(seconds), receipt_identity(raw_receipt)
+
+
+def receipt_log_gap(cache, txs, events, address):
+    """Check the reverse direction too. A matching receipt can reveal a silent omission."""
+    participant = "0x" + "0" * 24 + address[2:]
+    hashes = {t["hash"] for t in txs if t["status"] == "success"}
+    hashes.update(e["transaction_hash"] for e in events)
+    seen = {(e["transaction_hash"], e["log_index"]) for e in events}
+    missing = None
+    for h in sorted(hashes):
+        receipt = cache.receipts[h]
+        if isinstance(receipt, QueryError):
+            return {"reason": receipt.category, "hash": h}
+        logs = receipt.get("logs")
+        if not isinstance(logs, list):
+            return {"reason": "invalid_receipt_logs", "hash": h}
+        for raw in logs:
+            try:
+                event = log_fields(raw)
+            except QueryError:
+                return {"reason": "invalid_receipt_logs", "hash": h}
+            topics = event["topics"]
+            if event["contract"] != address and not (
+                topics and topics[0] in TOPICS and participant in topics[1:3]
+            ):
+                continue
+            if (h, event["log_index"]) not in seen:
+                if missing is None:
+                    missing = {
+                        "reason": "receipt_log_missing",
+                        "hash": h,
+                        "log_index": event["log_index"],
+                        "count": 0,
+                    }
+                missing["count"] += 1
+    return missing
 
 
 def token_metadata(rpc, token, block):
@@ -658,7 +694,9 @@ def investigate(args, client=None, index=None, now=None):
                 with rpc.reserve_budget(cap=20.0, fraction=0.2):
                     progress.update("transactions")
                     if last - first + 1 <= MAX_BLOCKS:
-                        txs, coverage["transactions"] = legacy_transactions(args, rpc, first, last)
+                        txs, coverage["transactions"] = legacy_transactions(
+                            args, rpc, first, last, cache
+                        )
                     else:
                         key = os.environ.get("ETHERSCAN_API_KEY")
                         if index is None:
@@ -715,6 +753,15 @@ def investigate(args, client=None, index=None, now=None):
                     log_state=history.get("logs_index"),
                     save_logs=save_logs,
                 )
+                gap = receipt_log_gap(cache, txs, events, address)
+                if gap:
+                    coverage["events"]["gaps"].append(gap)
+                    coverage["events"]["complete"] = False
+                    coverage["events"]["observed"] = bool(events)
+                    coverage["events"]["status"] = "partial"
+                    # A saved empty filter response must not survive this contradiction.
+                    if gap["reason"] == "receipt_log_missing":
+                        save_logs(None)
                 if coverage["events"]["method"].startswith(("index_logs", "operator_snapshot")):
                     source["event_index"] = getattr(index, "name", "operator_history_snapshot")
                 classify_interactions(rpc, txs)
